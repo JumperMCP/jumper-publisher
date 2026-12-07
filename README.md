@@ -280,4 +280,4 @@ Take a peek at QUIRKS.md (running log of noteworthy issues).
 
 ---
 
-Built by [Jumper MCP](https://jumpermcp.dev/)
+Built by [Jumper MCP](https://jumpermcp.dev/) / [![M8ven Verified](https://m8ven.ai/badge/mcp/jumpermcp-chatgpt-to-public-page-cl14dw?variant=verified&v=cae0dadaf6f9ea416127846793d4f77f)](https://m8ven.ai/mcp/jumpermcp-chatgpt-to-public-page-cl14dw?s=readme)
