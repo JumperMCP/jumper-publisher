@@ -295,6 +295,58 @@ test("callbacks: built-in ChatGPT, Claude, Antigravity, Muse, Cursor and Grok, p
     ).includes("http://plain.example/cb"),
   );
 });
+test("Gemini web accepts only the six Google relay routes for one custom connector", () => {
+  const id = "0123456789abcdef01234567";
+  const callbacks = ["", "-sandbox", "-test"].flatMap((suffix) =>
+    ["r", "a"].map(
+      (path) =>
+        `https://oauth-redirect${suffix}.googleusercontent.com/${path}/user_bound_custom-mcp-${id}`,
+    ),
+  );
+  const register = (uris: string[], method = "client_secret_post") =>
+    registrationAllowed(
+      { redirect_uris: uris, token_endpoint_auth_method: method },
+      BUILT_IN_CALLBACKS,
+      true,
+    );
+  const first = callbacks[0];
+  assert.ok(register(callbacks));
+  assert.ok(register([first], "none"));
+  assert.ok(register(callbacks, "client_secret_basic"));
+  assert.ok(!register(callbacks, "private_key_jwt"));
+  for (const uri of [
+    first.replace("https:", "http:"),
+    first.replace("oauth-redirect", "oauth-redirect-dev"),
+    first.replace("oauth-redirect", "other.oauth-redirect"),
+    first.replace(".com/", ".com.example/"),
+    first.replace(".com/", ".com:443/"),
+    first.replace("https://", "https://user@"),
+    first.replace("/r/", "/x/"),
+    first.replace("/r/", "/extra/../r/"),
+    first.replace("/r/", "/%72/"),
+    first.replace("custom-mcp", "other"),
+    first.replace(id, id.slice(1)),
+    first.replace(id, id.toUpperCase()),
+    first.replace(id, "g".repeat(24)),
+    first + "a",
+    first + "/",
+    first + "?extra=1",
+    first + "#fragment",
+    first + "\n",
+  ]) {
+    assert.ok(!register([uri]), uri);
+    assert.ok(!register([...callbacks, uri]), uri);
+  }
+  for (const other of [
+    first.replace(id, "b".repeat(24)),
+    "https://antigravity.google/oauth-callback",
+    "http://localhost:1234/callback",
+  ]) {
+    assert.ok(register([other], "none"));
+    assert.ok(!register([first, other], "none"));
+    assert.ok(!register([other, first], "none"));
+  }
+});
 test("Muse and Grok register as public clients on their hosted callbacks", () => {
   for (const uri of [
     "https://agent.meta.ai/api/hatch/oauth/callback",

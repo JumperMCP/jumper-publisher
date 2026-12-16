@@ -1,3 +1,10 @@
+# 0.1.28 — Gemini web registration
+
+- **Gemini custom apps.** Publisher accepts Google's six callback URLs for a single custom connector. In Gemini, open **Connectors → Custom**, paste your Publisher URL ending in `/mcp` and leave the advanced OAuth fields blank. Sign in on your Publisher and approve access.
+- **Connection diagnostics.** **AI connections → Last refused sign-in** now shows up to six callbacks so you can check the full set from Gemini.
+
+Existing connections and Worker settings stay in place.
+
 # 0.1.27 — Grok can connect
 
 - **Grok can sign in.** Grok's custom connectors (grok.com → Plugins → New Connector → Custom) return to `https://grok.com/connectors-oauth-exchange-code/`, which Publisher refused. It is now built in, so an update enables it without editing Worker variables.
