@@ -7753,8 +7753,13 @@ function loopbackCallback(uri) {
   return url2.protocol === "http:" && LOOPBACK_HOSTS.includes(url2.hostname) && !url2.username && !url2.password && !url2.search && !url2.hash && url2.href === uri;
 }
 __name(loopbackCallback, "loopbackCallback");
+var GEMINI_CALLBACK = /^https:\/\/oauth-redirect(?:-sandbox|-test)?\.googleusercontent\.com\/[ra]\/user_bound_custom-mcp-([0-9a-f]{24})$/;
+function geminiConnectorId(uri) {
+  return GEMINI_CALLBACK.exec(uri)?.[1];
+}
+__name(geminiConnectorId, "geminiConnectorId");
 function callbackAllowed(uri, allowed, loopback) {
-  return allowed.includes(uri) || loopback && loopbackCallback(uri);
+  return allowed.includes(uri) || geminiConnectorId(uri) !== void 0 || loopback && loopbackCallback(uri);
 }
 __name(callbackAllowed, "callbackAllowed");
 var HOSTED_AUTH_METHODS = [
@@ -7769,6 +7774,8 @@ function registrationAllowed(metadata, allowed, loopback) {
     (uri) => typeof uri === "string" && callbackAllowed(uri, allowed, loopback)
   ))
     return false;
+  const connector = geminiConnectorId(uris[0]);
+  if (!uris.every((uri) => geminiConnectorId(uri) === connector)) return false;
   const method = metadata.token_endpoint_auth_method;
   return uris.some((uri) => loopbackCallback(uri)) ? method === "none" : HOSTED_AUTH_METHODS.includes(method);
 }
@@ -12712,7 +12719,7 @@ async function registrationError(metadata, env) {
       description: "Sign-in from AI apps on your own computer (localhost callbacks), such as Claude Code, is turned off. The Publisher owner can turn it on in the Publisher control panel under AI connections."
     };
   return {
-    description: "Only the verified ChatGPT, Claude, Antigravity, Muse, Cursor and Grok callbacks, or localhost callbacks (public clients) when enabled, are accepted. The Publisher owner can see this refused sign-in under AI connections."
+    description: "Check the callbacks and client authentication method under AI connections > Last refused sign-in. Publisher accepts ChatGPT, Claude, Gemini web, Antigravity, Muse, Cursor, Grok and configured HTTPS callbacks. Gemini callbacks must share one custom connector ID. Public clients can use localhost when enabled."
   };
 }
 __name(registrationError, "registrationError");
@@ -47445,7 +47452,7 @@ var Publisher = class extends DurableObject {
     this.store.put("refused-registration", {
       at: Date.now(),
       name: text(metadata.client_name),
-      callbacks: Array.isArray(uris) ? uris.slice(0, 5).map(text) : [],
+      callbacks: Array.isArray(uris) ? uris.slice(0, 6).map(text) : [],
       method: text(metadata.token_endpoint_auth_method ?? "(not sent)")
     });
   }
