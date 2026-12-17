@@ -87,7 +87,7 @@ export class Publisher extends DurableObject<Env> {
     this.store.put("refused-registration", {
       at: Date.now(),
       name: text(metadata.client_name),
-      callbacks: Array.isArray(uris) ? uris.slice(0, 5).map(text) : [],
+      callbacks: Array.isArray(uris) ? uris.slice(0, 6).map(text) : [],
       method: text(metadata.token_endpoint_auth_method ?? "(not sent)"),
     });
   }

@@ -4,6 +4,14 @@ import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { zipSync } from "fflate";
 import { sha256 } from "../src/types";
 const origin = "https://publisher.test";
+const geminiPath = "user_bound_custom-mcp-0123456789abcdef01234567";
+const geminiCallbacks = ["r", "a"].flatMap((path) =>
+  ["-sandbox", "-test", ""].map(
+    (suffix) =>
+      `https://oauth-redirect${suffix}.googleusercontent.com/${path}/${geminiPath}`,
+  ),
+);
+
 async function start(extra: Record<string, string> = {}) {
   return new Miniflare(
     convertV4MiniflareOptions({
@@ -133,6 +141,26 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
     });
     assert.equal(r.status, 400);
     assert.match(await r.text(), /AI connections/);
+    // Keep the last callback visible when a six-URI registration fails.
+    const refused = [
+      ...geminiCallbacks.slice(0, 5),
+      "https://other.example/sixth",
+    ];
+    r = await call("/oauth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        client_name: "Google",
+        redirect_uris: refused,
+        token_endpoint_auth_method: "client_secret_post",
+      }),
+    });
+    assert.equal(r.status, 400);
+    assert.match(await r.text(), /Gemini callbacks/);
+    const refusal = await (
+      await call("/", { headers: { Cookie: cookie } })
+    ).text();
+    for (const uri of refused) assert.ok(refusal.includes(uri), uri);
     r = await call("/oauth/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -707,8 +735,23 @@ test("owner changes the password: other browsers and AI apps are signed out", as
   }
 });
 test("Claude registers as a confidential client and completes sign-in with its secret", async () => {
-  const mf = await start(),
-    callback = "https://claude.ai/api/mcp/auth_callback";
+  await confidentialSignIn("Claude", "https://claude.ai/api/mcp/auth_callback");
+});
+
+test("Gemini web registers six callbacks, approves one and calls list_projects", async () => {
+  await confidentialSignIn(
+    "Google",
+    `https://oauth-redirect.googleusercontent.com/r/${geminiPath}`,
+    geminiCallbacks,
+  );
+});
+
+async function confidentialSignIn(
+  name: string,
+  callback: string,
+  redirectUris = [callback],
+) {
+  const mf = await start();
   try {
     const call = (
       path: string,
@@ -735,8 +778,8 @@ test("Claude registers as a confidential client and completes sign-in with its s
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        client_name: "Claude",
-        redirect_uris: [callback],
+        client_name: name,
+        redirect_uris: redirectUris,
         grant_types: ["authorization_code", "refresh_token"],
         response_types: ["code"],
         token_endpoint_auth_method: "client_secret_post",
@@ -749,22 +792,34 @@ test("Claude registers as a confidential client and completes sign-in with its s
     };
     assert.ok(client.client_secret);
     const verifier = "d".repeat(43);
-    r = await call(
-      "/authorize?" +
-        new URLSearchParams({
-          client_id: client.client_id,
-          redirect_uri: callback,
-          response_type: "code",
-          resource: origin + "/mcp",
-          scope: "projects:read projects:write",
-          state: "s",
-          code_challenge: await challengeFor(verifier),
-          code_challenge_method: "S256",
-        }),
-      { headers: { Cookie: cookie } },
+    const query = new URLSearchParams({
+      client_id: client.client_id,
+      redirect_uri: callback,
+      response_type: "code",
+      resource: origin + "/mcp",
+      scope: "projects:read projects:write",
+      state: "s",
+      code_challenge: await challengeFor(verifier),
+      code_challenge_method: "S256",
+    });
+    const authorize = (params: URLSearchParams) =>
+      call("/authorize?" + params, { headers: { Cookie: cookie } });
+    // A valid callback for a different connector was never registered by this client.
+    const wrong = new URLSearchParams(query);
+    wrong.set(
+      "redirect_uri",
+      "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-abcdef0123456789abcdef01",
     );
+    assert.equal((await authorize(wrong)).status, 400);
+    const withoutPkce = new URLSearchParams(query);
+    withoutPkce.delete("code_challenge");
+    withoutPkce.delete("code_challenge_method");
+    assert.equal((await authorize(withoutPkce)).status, 403);
+    r = await authorize(query);
     assert.equal(r.status, 200);
-    const handle = (await r.text()).match(/name="handle" value="([^"]+)"/)![1],
+    const html = await r.text();
+    assert.ok(html.includes(callback));
+    const handle = html.match(/name="handle" value="([^"]+)"/)![1],
       consentCookie = r.headers.get("set-cookie")!.split(";")[0];
     r = await call(
       "/authorize",
@@ -776,7 +831,8 @@ test("Claude registers as a confidential client and completes sign-in with its s
     );
     const location = clientReturn(r);
     assert.equal(location.origin + location.pathname, callback);
-    const exchange = (secret: string) =>
+    assert.equal(location.searchParams.get("state"), "s");
+    const exchange = (secret: string, redirect = callback) =>
       call("/oauth/token", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -786,16 +842,44 @@ test("Claude registers as a confidential client and completes sign-in with its s
           client_secret: secret,
           code: location.searchParams.get("code")!,
           code_verifier: verifier,
-          redirect_uri: callback,
+          redirect_uri: redirect,
           resource: origin + "/mcp",
         }),
       });
     assert.equal((await exchange("wrong-secret")).status, 401);
-    assert.equal((await exchange(client.client_secret)).status, 200);
+    // A second registered URI cannot redeem a code issued for the first.
+    const alternate = redirectUris.find((uri) => uri !== callback);
+    if (alternate)
+      assert.equal(
+        (await exchange(client.client_secret, alternate)).status,
+        400,
+      );
+    r = await exchange(client.client_secret);
+    assert.equal(r.status, 200);
+    const { access_token } = (await r.json()) as { access_token: string };
+    r = await call("/mcp", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + access_token,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "list_projects", arguments: {} },
+      }),
+    });
+    assert.equal(r.status, 200);
+    const { result } = (await r.json()) as {
+      result: { content: { text: string }[] };
+    };
+    assert.deepEqual(JSON.parse(result.content[0].text).projects, []);
   } finally {
     await mf.dispose();
   }
-});
+}
 test("upload links: binary file and ZIP reach a draft without passing through MCP", async () => {
   const mf = await start(),
     callback = "https://chatgpt.example/callback";

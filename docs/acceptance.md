@@ -15,6 +15,14 @@ The plan remains [PRD/technical-plan.md](../PRD/technical-plan.md). This ledger 
 | Distribution | MIT, pinned dependencies/lockfile, CI; signed 0.1.12 hosted on installer domain, HTTPS downloads and signature verified | Independently distributed key, issued build provenance |
 | Documentation/media | Current scope, setup/recovery/uninstall, source-linked architecture, comparisons | Real screenshots, README GIF, captioned video, recorded novice test |
 
+## Gemini web custom connector · 2026-12-16
+
+An independent tester reported an automatic registration failure and supplied a Google callback ending in `user_bound_custom-mcp-` followed by 24 lowercase hexadecimal characters. The original registration payload and the installed version remain unknown.
+
+The local Worker test reproduces HTTP 400 on 0.1.27 using a synthetic connector ID and [Google's six callback routes](https://developers.google.com/connected-apps/mcp/oauth). The 0.1.28 change passes registration, owner consent, PKCE S256, token exchange with `client_secret_post` and a read-only `list_projects` call. The tests also reject mixed connector IDs, an unregistered callback at authorization and a different registered callback at token exchange.
+
+**Pending live check.** After updating the independent installation, follow the [Gemini web steps](../README.md#gemini-web). Confirm that Gemini lists projects and Publisher shows the connection as used. If setup stops, record the installed version, time, failing step, visible error and whether **Last refused sign-in** matches the attempt. Keep authorization URLs, codes, tokens and passwords private.
+
 ## Experiment 1: Cloudflare ownership
 
 Use the operator's account first for iteration. Then use a separate free account that is not a member of the operator's account. Record account plan, public-client method, public visibility, required/granted scopes, initial subdomain state, installation steps, resource IDs and ownership tags, successful setup, grant metadata without bearer values, and token fallback if needed.

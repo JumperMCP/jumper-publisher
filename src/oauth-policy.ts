@@ -43,12 +43,25 @@ export function loopbackCallback(uri: string) {
   );
 }
 
+// Gemini registers /r/ and /a/ on three relay hosts for one custom connector.
+// Match the original string so URL normalization cannot hide extra components.
+// https://developers.google.com/connected-apps/mcp/oauth
+const GEMINI_CALLBACK =
+  /^https:\/\/oauth-redirect(?:-sandbox|-test)?\.googleusercontent\.com\/[ra]\/user_bound_custom-mcp-([0-9a-f]{24})$/;
+function geminiConnectorId(uri: string) {
+  return GEMINI_CALLBACK.exec(uri)?.[1];
+}
+
 export function callbackAllowed(
   uri: string,
   allowed: string[],
   loopback: boolean,
 ) {
-  return allowed.includes(uri) || (loopback && loopbackCallback(uri));
+  return (
+    allowed.includes(uri) ||
+    geminiConnectorId(uri) !== undefined ||
+    (loopback && loopbackCallback(uri))
+  );
 }
 
 // Hosted clients may register with a client secret (Claude does; an omitted method means
@@ -75,6 +88,10 @@ export function registrationAllowed(
     )
   )
     return false;
+  // Keep Gemini registrations separate from other clients and other connectors.
+  // The OAuth provider binds each client to its exact registered redirect URIs.
+  const connector = geminiConnectorId(uris[0]);
+  if (!uris.every((uri) => geminiConnectorId(uri) === connector)) return false;
   const method = metadata.token_endpoint_auth_method;
   return uris.some((uri) => loopbackCallback(uri))
     ? method === "none"

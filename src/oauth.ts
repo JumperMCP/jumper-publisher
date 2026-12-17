@@ -43,7 +43,7 @@ async function registrationError(metadata: Record<string, unknown>, env: Env) {
     };
   return {
     description:
-      "Only the verified ChatGPT, Claude, Antigravity, Muse, Cursor and Grok callbacks, or localhost callbacks (public clients) when enabled, are accepted. The Publisher owner can see this refused sign-in under AI connections.",
+      "Check the callbacks and client authentication method under AI connections > Last refused sign-in. Publisher accepts ChatGPT, Claude, Gemini web, Antigravity, Muse, Cursor, Grok and configured HTTPS callbacks. Gemini callbacks must share one custom connector ID. Public clients can use localhost when enabled.",
   };
 }
 

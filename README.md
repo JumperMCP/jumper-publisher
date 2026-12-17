@@ -51,6 +51,7 @@ You're cutting out the middleman: No GitHub needed, or other file host, or termi
 - ChatGPT account, *free or paid*. Free accounts first enable "developer mode" (Settings → Security & login).
   - Or a Claude account (web, Desktop, mobile, Claude Code). See [Using Publisher with Claude](#using-publisher-with-claude).
   - Or Codex. See [Using Publisher with Codex](#using-publisher-with-codex).
+  - Or [Gemini on the web](#gemini-web) with custom apps enabled.
   - Or any other MCP-capable agent.
 
 ## How to install (once)
@@ -113,6 +114,15 @@ The description above and the "daily use" video refer to chatgpt.com. Jumper Pub
 - Grok Bot adds Publisher as a connector by MCP URL. It can't be edited after sign-in (only re-installed).
 - In Grok Bot chat: **Plugins → New Connector → Custom**, paste your MCP URL and a name, sign in, _approve_.
 - Dashboard (grok.com/dashboard/plugins): **Add → Custom MCP**, paste your MCP URL, sign in, _approve_.
+
+### Gemini web
+
+1. In Publisher, choose **Check for updates** and install 0.1.28 or later. Copy the **MCP server URL** under **AI connections**, including the final `/mcp`.
+2. At [gemini.google.com](https://gemini.google.com/), open **Connectors → Custom**. Google also calls this [Connected Apps → Custom apps](https://support.google.com/gemini/answer/17209137). Paste the URL, leave the advanced OAuth fields blank and choose **Next**.
+3. Sign in on your own Publisher page. Check the callback shown on the consent page and choose **Allow project access** for the connection you just started.
+4. Back in Gemini, type `@`, select Publisher and ask it to list your projects. This checks the connection without publishing anything.
+
+If automatic registration fails, refresh Publisher and check **AI connections → Last refused sign-in**. Match the time to your attempt. Keep your password and Cloudflare token in Publisher.
 
 ### Antigravity
 
@@ -242,7 +252,7 @@ Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 - **Two separate authorizations.** Cloudflare authorization lets the Publisher deploy; Publisher OAuth lets ChatGPT reach projects. The [installer](src/installer/worker.ts) uses public-client PKCE S256, checks required scopes before provisioning, never asks for token-creation rights, and erases its temporary credential after handoff or a one-hour expiry. Publishing then uses an account-scoped API token the owner enters on their own Publisher; OAuth refresh handoff stays off until it is verified.
 - **Owner access** ([security.ts](src/security.ts)): single-use setup token, salted PBKDF2, throttling, expiring `__Host-` cookies, exact-origin and CSRF checks on writes (sibling sites are same-site). Credentials are AES-GCM encrypted with a key in Worker secrets; refreshes are serialized, replacements stored before use, and an interrupted rotation asks you to reconnect. Recovery invalidates sessions and MCP grants. Encryption at rest won't help against malicious Publisher code or a compromised account.
-- **ChatGPT access** ([oauth-policy.ts](src/oauth-policy.ts)): exact configured callbacks and public clients only; consent shows the self-reported client and the real callback. The provider validates PKCE and token audience; handlers enforce scope and the owner epoch. CIMD is off until needed. An allowlist alone doesn't prove client identity.
+- **AI client access** ([oauth-policy.ts](src/oauth-policy.ts)). Hosted clients can register with or without a client secret. Publisher checks [Google's six relay routes](https://developers.google.com/connected-apps/mcp/oauth) for a single Gemini custom connector ID. Other hosted callbacks use exact built-in or configured URLs. Local sign-in is opt-in and requires a public client. Consent shows the self-reported name and actual callback. Publisher enforces registered redirect URIs, PKCE S256, token audience, scopes and the owner epoch. CIMD is off.
 - **Files** ([files.ts](src/files.ts)): operator-approved HTTPS hosts only (the list starts empty), redirects revalidated, deadlines and streaming byte limits. ZIPs: bounded expansion; traversal, symlinks, encryption, duplicate paths and build inputs rejected. Missing or expired references return an attach/export instruction, and binary assets leave via ZIP export rather than oversized tool output. Retrieved text is untrusted; MCP annotations guide the model but are no prompt-injection defense. Provider errors are sanitized; credentials and signed URLs are never logged.
 
 ## Data integrity
