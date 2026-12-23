@@ -139,7 +139,8 @@ progress::-moz-progress-bar{background:#171717}
 .sites.many>li{padding:3px 0}
 .sites.many small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sites>li>div,.row>div{flex:1;min-width:0}
-.sites a{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sites a{display:block;color:#00e;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sites a:hover{color:#c52b22}
 .sites small{display:block;font-size:12px;line-height:1.2;color:#595959}
 .first{flex:1 1 320px;border-left:1px solid #ccc;padding-left:26px;display:flex;flex-direction:column;justify-content:center;gap:12px}
 .first h3{font-size:30px;letter-spacing:-.045em;line-height:1.08}

@@ -15,7 +15,8 @@ The installer and the control panel share one design, in [src/style.ts](../src/s
 - Dialogs use the browser's popover feature and need no script. The control panel's one script ([src/owner-script.ts](../src/owner-script.ts)) adds copy buttons, local times and live progress. Styles and scripts are allowed by a per-response nonce.
 - **Undo** publishes the version before the current one as a new version, so undoing twice returns to where you were.
 - **Take offline** and **Put back online** switch the website's public address off and on. Neither creates a version.
-- The picture in the installer is `publisher-technicolor.webp`, made from `marketing/linkedin-article-image/images/10-retro-krea2-technicolor.png`.
+- The picture in the installer is `publisher-dandelion.webp`, made from `marketing/publisher-dandelion.svg`. It has no text and shows a neighborhood, not a planet.
+- Website addresses in the control panel are classic link blue.
 - The badge and mark in `src/owner-assets.ts` are base64 copies of `assets/cloudflare-badge.png` and `public/design/publisher-mark.webp`.
 
 `tests/browser/dashboard.test.ts` checks every page and installer step at four desktop sizes and one phone size, and writes screenshots to the temporary folder `publisher-design-review`.

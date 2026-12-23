@@ -15,7 +15,7 @@ export interface InstallationView {
 
 const docs = "https://jumpermcp.dev/publisher/docs/";
 const arrow = '<span aria-hidden="true">→</span>';
-const picture = `<figure class="picture span-5"><img src="/design/publisher-technicolor.webp" alt="Glowing chat bubbles flowing into a browser above a connected world" width="1600" height="900" fetchpriority="high"></figure>`;
+const picture = `<figure class="picture span-5"><img src="/design/publisher-dandelion.webp" alt="A dandelion in the grass. Its head is a small neighborhood, and its seeds carry homemade web pages away." width="1200" height="857" fetchpriority="high"></figure>`;
 
 function installerPage(
   title: string,
