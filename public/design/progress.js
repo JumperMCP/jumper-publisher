@@ -30,7 +30,7 @@
         const notice = document.querySelector("[data-progress-notice]");
         if (notice)
           notice.textContent =
-            "Automatic checks paused. Select Refresh progress to check again.";
+            "Automatic checks paused. Reload this page to check again.";
       }
     }
   }

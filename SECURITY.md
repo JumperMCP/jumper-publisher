@@ -30,7 +30,7 @@ Include the affected version, steps to reproduce, and the impact you expect. Nev
 If we learn of an incident affecting owners' data, for example a compromised release signing key or installer:
 
 1. We contain it: stop releases or the installer, and rotate keys where needed.
-2. We tell affected owners through a GitHub security advisory, the release notes and the documentation, with steps to take (for example: update, revoke AI connections, replace the Cloudflare API token).
+2. We tell affected owners through a GitHub security advisory, the release notes and the documentation, with steps to take (for example: update, disconnect AI apps, replace the Cloudflare API token).
 3. We notify the AI platforms that list Publisher within the time their terms require (Meta: 48 hours).
 
-Because Jumper MCP has no access to owners' Publishers or websites, most incidents inside one owner's Cloudflare account are the owner's to contain: change the owner password, revoke AI connections and replace the API token in the control panel. We'll help over email.
+Because Jumper MCP has no access to owners' Publishers or websites, most incidents inside one owner's Cloudflare account are the owner's to contain: change the owner password, disconnect AI apps and replace the API token in the control panel. We'll help over email.

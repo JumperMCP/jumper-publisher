@@ -31,7 +31,7 @@ interface InstallerEnv {
   RELEASE_PUBLIC_KEY: string;
   ALLOWED_CALLBACKS: string;
   FILE_DOWNLOAD_HOSTS: string;
-  REFRESH_HANDOFF_VERIFIED: string;
+  AUTOMATIC_KEY: string;
 }
 interface Install {
   id: string;
@@ -51,6 +51,9 @@ interface Install {
   version?: string;
   releaseDigest?: string;
   deployed?: boolean;
+  keyTries?: number;
+  keyStarted?: boolean;
+  keyConnected?: boolean;
   step:
     | "authorize"
     | "account"
@@ -61,6 +64,8 @@ interface Install {
     | "complete";
   error?: string;
 }
+// Lets the installer create the Publisher's own key. Requested only while AUTOMATIC_KEY is on.
+const KEY_SCOPE = "account_api_tokens:create";
 const cookieName = "__Host-installation";
 export default {
   async fetch(request: Request, env: InstallerEnv) {
@@ -134,10 +139,10 @@ export class Installation extends DurableObject<InstallerEnv> {
         410,
         state.csrf,
       );
-    return installationPage(
-      state,
-      this.env.REFRESH_HANDOFF_VERIFIED === "true",
-    );
+    return installationPage({
+      ...state,
+      automaticKey: this.env.AUTOMATIC_KEY === "true",
+    });
   }
   private async state() {
     let state = await this.ctx.storage.get<Install>("install");
@@ -333,7 +338,10 @@ export class Installation extends DurableObject<InstallerEnv> {
           client_id: this.env.CLIENT_ID,
           redirect_uri: this.env.INSTALLER_ORIGIN + "/callback",
           response_type: "code",
-          scope: (JSON.parse(this.env.REQUIRED_SCOPES) as string[]).join(" "),
+          scope: [
+            ...(JSON.parse(this.env.REQUIRED_SCOPES) as string[]),
+            ...(this.env.AUTOMATIC_KEY === "true" ? [KEY_SCOPE] : []),
+          ].join(" "),
           state: state.oauthState,
           code_challenge: challenge,
           code_challenge_method: "S256",
@@ -373,6 +381,72 @@ export class Installation extends DurableObject<InstallerEnv> {
       404,
     );
     return this.render(state);
+  }
+  private publisherUrl(state: Install, path: string) {
+    return `https://${state.worker}.${state.subdomain}.workers.dev${path}`;
+  }
+  private async answers(state: Install) {
+    try {
+      const response = await fetch(this.publisherUrl(state, "/login"), {
+        redirect: "manual",
+        signal: AbortSignal.timeout(10000),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+  // Creates a key in the owner's account that can only edit Workers and passes it straight to
+  // their Publisher. It is never stored or logged here. Any failure leaves the manual step.
+  private async createKey(state: Install) {
+    const tokens = `/accounts/${state.account}/tokens`;
+    let created: { id: string; value: string } | undefined;
+    try {
+      const groups = await this.api<{ id: string; name: string }[]>(
+        state,
+        tokens +
+          "/permission_groups?name=" +
+          encodeURIComponent("Workers Scripts Write"),
+      );
+      const group = groups.find((g) => g.name === "Workers Scripts Write");
+      if (!group) return false;
+      created = await this.api<{ id: string; value: string }>(
+        state,
+        tokens,
+        "POST",
+        {
+          name: "Publisher websites",
+          policies: [
+            {
+              effect: "allow",
+              permission_groups: [{ id: group.id }],
+              resources: {
+                [`com.cloudflare.api.account.${state.account}`]: "*",
+              },
+            },
+          ],
+        },
+      );
+      for (let attempt = 0; attempt < 4; attempt++) {
+        // Cloudflare can need a few seconds before it accepts a new key.
+        if (attempt) await new Promise((done) => setTimeout(done, 2000));
+        const response = await fetch(this.publisherUrl(state, "/handoff"), {
+          method: "POST",
+          headers: { Authorization: "Bearer " + state.handoff },
+          body: new URLSearchParams({ token: created.value }),
+          redirect: "manual",
+          signal: AbortSignal.timeout(20000),
+        });
+        if (response.ok) return true;
+      }
+    } catch {
+      // Falls through to the manual key.
+    }
+    if (created)
+      await this.api(state, `${tokens}/${created.id}`, "DELETE").catch(
+        () => {},
+      );
+    return false;
   }
   async alarm() {
     return this.exclusive(async () => {
@@ -559,35 +633,18 @@ export class Installation extends DurableObject<InstallerEnv> {
           state.deployed = true;
           state.step = "handoff";
         } else if (state.step === "handoff") {
-          if (this.env.REFRESH_HANDOFF_VERIFIED === "true") {
-            const credential = await decrypt<Credential>(
-              state.credential!,
-              this.env.INSTALLER_KEY,
-            );
-            requireThat(
-              credential.refresh_token,
-              "refresh_unavailable",
-              "No independent refresh grant was returned. Enable the documented API-token fallback.",
-            );
-            const response = await fetch(
-              `https://${state.worker}.${state.subdomain}.workers.dev/handoff`,
-              {
-                method: "POST",
-                headers: {
-                  Authorization: "Bearer " + state.handoff,
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify(credential),
-                redirect: "manual",
-                signal: AbortSignal.timeout(15000),
-              },
-            );
-            requireThat(
-              response.ok,
-              "handoff_pending",
-              "The Publisher is not ready for secure credential handoff. Resume after its hostname becomes reachable.",
-              503,
-            );
+          if (this.env.AUTOMATIC_KEY === "true" && !state.keyStarted) {
+            // A new workers.dev address can take a moment to answer.
+            if (!(await this.answers(state)) && (state.keyTries ?? 0) < 20) {
+              state.keyTries = (state.keyTries ?? 0) + 1;
+              await this.ctx.storage.put("install", state);
+              await this.ctx.storage.setAlarm(Date.now() + 3000);
+              return;
+            }
+            // Recorded first: an interrupted attempt must not create a second key.
+            state.keyStarted = true;
+            await this.ctx.storage.put("install", state);
+            state.keyConnected = await this.createKey(state);
           }
           delete state.credential;
           delete state.key;

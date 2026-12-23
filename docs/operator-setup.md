@@ -77,11 +77,25 @@ Set these installer values:
 | `RELEASE_PUBLIC_KEY` | Independently distributed Ed25519 trust root |
 | `ALLOWED_CALLBACKS` | Extra exact HTTPS redirect URLs, normally `[]`. The [built-in policy](../src/oauth-policy.ts) covers Gemini web and Antigravity separately. Publisher still reads the pre-0.1.14 name `CHATGPT_CALLBACKS` as a fallback. |
 | `FILE_DOWNLOAD_HOSTS` | Extra approved HTTPS artifact hosts, exact or `*.domain` for subdomains only; initially `[]`. `*.oaiusercontent.com` (ChatGPT) is built in |
-| `REFRESH_HANDOFF_VERIFIED` | Leave `false` until the independent refresh/rotation experiment passes |
+| `AUTOMATIC_KEY` | Leave `false` until a test installation has created and delivered a key (see below) |
 
 Map the installer Worker to the planned custom domain. This operator configuration is not an end-user custom-domain feature. Keep logging of request URLs/bodies disabled: setup, OAuth, and download URLs can contain sensitive values. Installer hosting costs belong to Jumper MCP; never upgrade the user's plan automatically.
 
-The installer stores session state for one hour, reuses namespaces by its unpredictable installation-specific title, validates a signed release before provisioning, creates the Publisher's SQLite namespace through the `Publisher` class migration, and supplies the encryption/setup secrets. On completion it erases its temporary grant and handoff secrets. In fallback mode the installed Publisher remains disconnected until the owner enters an API token directly there. Keep the fallback visible to the user.
+The installer stores session state for one hour, reuses namespaces by its unpredictable installation-specific title, validates a signed release before provisioning, creates the Publisher's SQLite namespace through the `Publisher` class migration, and supplies the encryption/setup secrets. On completion it erases its temporary grant and handoff secrets. The installed Publisher remains disconnected until the owner enters an API token directly there, or until the automatic key below is on.
+
+### Automatic key
+
+With `AUTOMATIC_KEY` on, the installer uses its one-time approval to create an account API token named `Publisher websites` that can only edit Workers, and posts it to the new Publisher's `/handoff`. The key is never stored or logged by the installer. If any part fails, an undelivered key is deleted and the owner adds one by hand.
+
+This replaces the earlier plan of handing over the OAuth grant with its refresh token: that grant stays tied to Jumper MCP's OAuth client, so installed Publishers would depend on it.
+
+Cloudflare announced the scope on [2026-10-01](https://developers.cloudflare.com/changelog/post/2026-10-01-account-api-token-provisioning/), starting with its own CLI. Not yet confirmed: whether other OAuth clients may request it, and whether it covers reading the permission group list. To verify:
+
+1. Add `account_api_tokens:create` to the OAuth client's scopes. If Cloudflare refuses, stop here and leave `AUTOMATIC_KEY` off.
+2. Deploy a test installer with `AUTOMATIC_KEY` set to `true` and install into a test account.
+3. Confirm the acceptance criteria in [experiment 1](acceptance.md). The person must be a Super Administrator or hold the API Token Provisioning role.
+
+The approval page then also asks for permission to create API tokens. Update the README's security section before turning it on for everyone.
 
 ## Direct developer installation
 
@@ -91,7 +105,7 @@ Provision a dedicated `OAUTH_KV` namespace and replace its ID. Choose the actual
 
 Supply `CREDENTIAL_KEY` as a random 64-character hex Worker secret. Generate a random setup token, put its SHA-256 hex digest in the `SETUP_TOKEN_HASH` secret, and set `SETUP_EXPIRES_AT` to an epoch-millisecond timestamp within one hour. Open `/setup?token=<original-token>` only on that Publisher. Keep the original token private. The Worker refuses arbitrary first-visitor claiming.
 
-For OAuth handoff testing also configure `HANDOFF_TOKEN_HASH`, `CF_OAUTH_CLIENT_ID`, and `REQUIRED_CF_SCOPES`. Set the exact callbacks and file hosts only after observing them. The CLI and manual token route are for developers; launch still requires the browser-only installer experiment.
+For testing the automatic key also configure `HANDOFF_TOKEN_HASH`. Set the exact callbacks and file hosts only after observing them. The CLI and manual token route are for developers; launch still requires the browser-only installer experiment.
 
 ## Updates
 
@@ -286,7 +300,7 @@ This does not establish the underlying Cloudflare activation error. Obtain the d
 
 Set the installed Publisher's `RELEASE_BASE_URL` to `https://chatgpt-to-public.jumpermcp.dev/releases/0.1.10/` and deploy that configuration. Leave `RELEASE_VERSION` unchanged, then check/review/apply 0.1.10 in Publisher. It includes the 0.1.9 timer fix, so 0.1.8 installations can update directly. No code edit, reinstall, Worker rename, or ChatGPT reconnection is needed for this design update.
 
-The redesign preserves native owner forms and uses the supplied Cloudflare badge to identify the hosting boundary. See `docs/owner-cockpit-design.md` for layout and local browser verification. Renaming the Worker is a separate origin migration with user-visible connection effects, documented in QUIRKS.md; it is not part of this release.
+The redesign preserves native owner forms and uses the supplied Cloudflare badge to identify the hosting boundary. See `docs/design.md` for layout and local browser verification. Renaming the Worker is a separate origin migration with user-visible connection effects, documented in QUIRKS.md; it is not part of this release.
 
 ## 0.1.11: cockpit refinements and clearer FAQs
 

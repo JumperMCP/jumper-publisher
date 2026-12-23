@@ -74,9 +74,11 @@ export interface Project {
 export interface Operation {
   id: string;
   project: string;
+  /** Kept for the activity list, since a deleted project has no record. */
+  name?: string;
   revision: string;
   base: string | null;
-  kind: "publish" | "unpublish" | "delete";
+  kind: "publish" | "unpublish" | "republish" | "delete";
   state: "staged" | "uploading" | "activating" | "published" | "failed";
   attempts: number;
   created: number;

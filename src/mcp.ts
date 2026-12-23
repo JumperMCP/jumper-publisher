@@ -360,7 +360,7 @@ export async function handleMcp(request: Request, services: ToolServices) {
     { project: z.string(), base_revision: z.string().nullable() },
     false,
     true,
-    (a) => projects.remove(a.project, a.base_revision, "unpublish"),
+    (a) => projects.request(a.project, a.base_revision, "unpublish"),
   );
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,

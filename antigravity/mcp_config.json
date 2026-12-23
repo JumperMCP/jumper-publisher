@@ -6,7 +6,7 @@
         {
           "name": "PUBLISHER_URL",
           "title": "Publisher MCP URL",
-          "description": "The MCP URL of your own Publisher, from its control panel under AI connections. It ends in /mcp, for example https://publisher-1a2b3c4d.your-name.workers.dev/mcp.",
+          "description": "The MCP URL of your own Publisher, from its control panel under Your AI apps. It ends in /mcp, for example https://publisher-1a2b3c4d.your-name.workers.dev/mcp.",
           "link": "https://publisher.jumpermcp.dev"
         }
       ]

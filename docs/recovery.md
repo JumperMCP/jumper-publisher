@@ -26,9 +26,9 @@ Keep the installation receipt and a known-good signed release outside the Publis
 
 Independent inspection: download the installed Worker modules through the Cloudflare dashboard/API and compare each module checksum to the numbered release manifest. Validate the manifest signature against your previously recorded trust root. Build provenance attests a build, not the safety of the code or the contents of a particular installation. Verify deployed settings and bindings as well as code.
 
-## Unpublish and delete a single project
+## Take offline and delete a single project
 
-Unpublish disables its `workers.dev` endpoint and preview URLs, keeping all retained files editable. Permanent deletion is available only in the owner UI and requires typing the project's exact ID. It removes the owned site Worker and that project's revisions; garbage collection removes unreferenced bytes. Downloaded public copies and external caches remain outside your control.
+**Take offline** disables its `workers.dev` endpoint and preview URLs, keeping all retained files editable. **Put back online** enables the endpoint again with the same version. Permanent deletion is available only in the owner UI and requires typing the word `delete`. It removes the owned site Worker and that project's revisions; garbage collection removes unreferenced bytes. Downloaded public copies and external caches remain outside your control.
 
 ## Full uninstall
 

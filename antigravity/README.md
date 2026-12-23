@@ -11,8 +11,8 @@ Ask your agent to build a web page and publish it, and get a public address back
 
 ## Before you turn it on
 
-1. Install your own Publisher once at [publisher.jumpermcp.dev](https://publisher.jumpermcp.dev) (about 5 minutes): sign in to Cloudflare, choose an account, create your Publisher password, and add a Cloudflare API token with **Workers Scripts: Edit** permission in your Publisher's settings.
-2. Copy the **MCP URL** from your Publisher's control panel under **AI connections**. It ends in `/mcp`.
+1. Install your own Publisher once at [publisher.jumpermcp.dev](https://publisher.jumpermcp.dev) (about 5 minutes): sign in to Cloudflare, choose an account, create your Publisher password, and add a publishing key: your Publisher opens Cloudflare's form already filled in (**Workers Scripts: Edit**), you create the token there and paste it back.
+2. Copy the **Connection address** (your MCP URL) from your Publisher's control panel under **Your AI apps**. It ends in `/mcp`.
 3. Turn the plugin on and paste the URL when Antigravity asks for **Publisher MCP URL**. In the CLI: `/plugin` → **jumper-publisher** → **Configure MCP servers**. Until you sign in, it reports the server as `Unauthorized`; that's expected.
 4. Sign in: in the CLI open `/mcp`, select **jumper-publisher_mcp** and choose **Authenticate** (in the App: **Authenticate** next to the server under Customizations). Sign in with your Publisher password and approve access. Antigravity then shows a code on a Google page: copy it and paste it back into Antigravity.
 

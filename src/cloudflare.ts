@@ -386,9 +386,17 @@ export class Publications {
       return;
     const p = this.projects.project(op.project);
     try {
-      if (op.kind !== "publish") {
+      if (op.kind !== "publish" && op.state !== "published") {
         this.projects.base(p, op.base);
-        if (op.kind === "unpublish") {
+        if (op.kind === "republish") {
+          // Taking a website offline leaves its last version deployed.
+          await this.provider.serving(p, true);
+          p.live = p.head;
+          store.put("project:" + p.id, p);
+          op.reachable = false;
+          op.attempts = 0;
+          delete op.error;
+        } else if (op.kind === "unpublish") {
           if (p.owned) await this.provider.serving(p, false);
           p.live = null;
           store.put("project:" + p.id, p);

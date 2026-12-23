@@ -226,15 +226,30 @@ test("undo includes serving settings; unpublish retains state; confirmed deletio
     "404-page",
   );
   assert.match(f.projects.revision(p.head!, p.id).settings.headers!, /noindex/);
-  const unpublish = f.projects.remove(p.id, p.head, "unpublish");
+  const unpublish = f.projects.request(p.id, p.head, "unpublish");
   await f.publications.step(unpublish.id);
   assert.equal(f.projects.project(p.id).live, null);
   assert.ok(f.projects.project(p.id).head);
+  const before = f.projects.project(p.id);
+  const republish = f.projects.request(p.id, p.head, "republish");
+  assert.throws(() => f.projects.request(p.id, p.head, "republish"), /running/);
+  for (let i = 0; i < 2; i++) await f.publications.step(republish.id);
+  const back = f.projects.project(p.id);
+  assert.equal(back.live, back.head);
+  assert.deepEqual(back.history, before.history, "no extra version to undo");
+  assert.equal(
+    f.store.get<Operation>("operation:" + republish.id)?.reachable,
+    true,
+  );
   assert.throws(
-    () => f.projects.remove(p.id, p.head, "delete", "wrong"),
+    () => f.projects.request(p.id, p.head, "republish"),
+    /taken offline/,
+  );
+  assert.throws(
+    () => f.projects.request(p.id, p.head, "delete", "wrong"),
     /exact project ID/,
   );
-  const deletion = f.projects.remove(p.id, p.head, "delete", p.id);
+  const deletion = f.projects.request(p.id, p.head, "delete", p.id);
   await f.publications.step(deletion.id);
   assert.equal(f.projects.usage(), 0);
   assert.equal(f.store.list("project:").length, 0);

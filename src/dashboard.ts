@@ -1,9 +1,122 @@
 import type { Projects } from "./projects";
 import type { Operation } from "./types";
 import type { Update } from "./updates";
+import { LIMITS, MiB } from "./types";
 import { loopbackCallback } from "./oauth-policy";
-import { cloudflareSettings } from "./owner-ui";
-import { escapeHtml as e, form, hidden } from "./ui";
+import { keyDialog, passwordDialog } from "./owner-ui";
+import { escapeHtml as e, form, hidden, tileHead } from "./ui";
+
+interface Client {
+  grant: string;
+  name: string;
+  callback: string;
+  approved: number;
+  lastUsed?: number;
+}
+type Listed = ReturnType<Projects["list"]>["projects"][number];
+
+const time = (ms: number) => {
+  const iso = new Date(ms).toISOString();
+  return `<time datetime="${iso}">${iso.slice(0, 16).replace("T", " ")} UTC</time>`;
+};
+const opens = (id: string, label: string, about = "", style = "mini") =>
+  `<button type="button" class="${style}" popovertarget="${e(id)}"${about ? ` aria-label="${e(about)}"` : ""}>${label}</button>`;
+const dialog = (id: string, title: string, body: string) =>
+  `<section popover class="dialog" id="${e(id)}" role="dialog" aria-labelledby="${e(id)}-title"><div class="dialog-head"><h2 id="${e(id)}-title">${e(title)}</h2><button type="button" class="mini" popovertarget="${e(id)}" popovertargetaction="hide" autofocus>Close</button></div>${body}</section>`;
+// Hidden until the page's script can serve it.
+const copy = (text: string, about = "", style = "mini") =>
+  `<button type="button" class="${style}" data-copy="${e(text)}"${about ? ` aria-label="${e(about)}"` : ""} hidden>Copy</button>`;
+const row = (title: string, note: string, action: string) =>
+  `<li class="row"><div><strong>${title}</strong><small>${note}</small></div>${action}</li>`;
+
+const settled = (op: Operation) =>
+  op.state === "failed" ||
+  (op.state === "published" && !(op.reachable === false && op.attempts < 5));
+
+function happened(op: Operation) {
+  const [doing, done] = {
+    publish:
+      op.base === null
+        ? ["is going online", "went online"]
+        : ["is changing", "changed"],
+    unpublish: ["is going offline", "taken offline"],
+    republish: ["is going back online", "back online"],
+    delete: ["is being deleted", "deleted"],
+  }[op.kind];
+  if (op.state === "failed") return "did not work";
+  return settled(op) ? done : doing;
+}
+
+function siteDialog(
+  p: Listed,
+  csrf: string,
+  working: Operation | undefined,
+  sites: number,
+) {
+  const host = new URL(p.url).hostname;
+  const send = (action: string, label: string, about: string) =>
+    form(
+      action,
+      csrf,
+      hidden("project", p.id) +
+        hidden("base", p.head) +
+        `<button class="mini" aria-label="${e(about + " " + p.name)}">${label}</button>`,
+    );
+  const actions = [
+    p.live
+      ? row(
+          "Copy the address",
+          "To send it to friends or put it on a poster.",
+          copy(p.url, "Copy the address of " + p.name),
+        )
+      : "",
+    p.live && p.history.length > 1
+      ? row(
+          "Undo the last change",
+          "Brings back the version from before. Undo again to return to this one.",
+          send("/undo", "Undo", "Undo the last change to"),
+        )
+      : "",
+    p.head
+      ? row(
+          "Download the files",
+          "Saves a copy on your computer.",
+          send("/export", "Download", "Download the files of"),
+        )
+      : "",
+    p.live
+      ? row(
+          "Take offline",
+          "Nobody can open it any more. Your files stay here.",
+          send("/unpublish", "Take offline", "Take offline"),
+        )
+      : p.head
+        ? row(
+            "Put back online",
+            "Everyone with the address can see it again.",
+            send("/republish", "Put back online", "Put back online"),
+          )
+        : "",
+  ].join("");
+  return dialog(
+    "site-" + p.id,
+    p.name,
+    `<p>${p.live ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer">${e(host)}</a>` : `${e(host)} <span class="muted">is offline</span>`}</p>${
+      working && working.state !== "published"
+        ? `<p class="warning" role="status">${e(p.name)} ${happened(working)}. You can change it again in a moment.</p>`
+        : `<ul class="lines">${actions}</ul><details class="danger"><summary>Delete for good…</summary><p>Removes “${e(p.name)}” and all its versions. This cannot be undone.${sites > 1 ? " Your other websites stay." : ""}</p>${form("/delete", csrf, hidden("project", p.id) + hidden("base", p.head) + `<div class="stack"><label for="sure-${e(p.id)}">Type delete to confirm</label><div class="inline"><input id="sure-${e(p.id)}" class="field" name="confirmation" required autocomplete="off" autocapitalize="off" pattern="\\s*[Dd][Ee][Ll][Ee][Tt][Ee]\\s*" title="Type the word delete"><button class="button">Delete for good</button></div></div>`)}</details>`
+    }`,
+  );
+}
+
+function clientRow(c: Client, csrf: string) {
+  const where = loopbackCallback(c.callback)
+    ? "an app on your computer (localhost)"
+    : URL.canParse(c.callback)
+      ? new URL(c.callback).hostname
+      : "unknown address";
+  return `<li class="row"><div><strong>${e(c.name)}</strong><small title="Signs in through ${e(where)}">${c.lastUsed ? `Last used ${time(c.lastUsed)}` : `Connected ${time(c.approved)}, not used yet`}</small><small>Signs in through ${e(where)}</small></div>${form("/connections/revoke", csrf, hidden("grant", c.grant) + `<button class="mini" aria-label="Disconnect ${e(c.name)}">Disconnect</button>`)}</li>`;
+}
 
 export function dashboard(input: {
   origin: string;
@@ -15,66 +128,186 @@ export function dashboard(input: {
   connected: boolean;
   update?: Update;
   receipt: unknown;
-  clients: {
-    grant: string;
-    name: string;
-    callback: string;
-    approved: number;
-    lastUsed?: number;
-  }[];
+  clients: Client[];
   localSignIn: boolean;
   localSignInForced: boolean;
   refused?: { at: number; name: string; callbacks: string[]; method: string };
 }) {
-  const {
-    origin,
-    account,
-    version,
-    csrf,
-    projects,
-    operations,
-    connected,
-    update,
-    receipt,
-    clients,
-    localSignIn,
-    localSignInForced,
-    refused,
-  } = input;
-  const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-  const clientRows = clients
-    .map((c) => {
-      const where = loopbackCallback(c.callback)
-        ? "an app on your computer (localhost)"
-        : URL.canParse(c.callback)
-          ? new URL(c.callback).hostname
-          : "unknown callback";
-      return `<article class="client-row"><div><strong>${e(c.name)}</strong><small>Returns to ${e(where)} · approved <time>${e(day(c.approved))}</time>${c.lastUsed ? ` · last used <time>${e(day(c.lastUsed))}</time>` : " · not used yet"}</small></div>${form("/connections/revoke", csrf, hidden("grant", c.grant) + `<button class="quiet-button" aria-label="Revoke access for ${e(c.name)}">Revoke</button>`)}</article>`;
+  const { csrf, operations, connected, update, clients, refused } = input;
+  const sites = input.projects.projects;
+  // Newest first: only the latest activity of a website says what is happening to it now.
+  const latest = new Map<string, Operation>();
+  for (const op of operations)
+    if (!latest.has(op.project)) latest.set(op.project, op);
+  const working = new Map([...latest].filter(([, op]) => !settled(op)));
+  const updating = ["queued", "deploying"].includes(update?.state ?? "");
+  const online = sites.filter((p) => p.live).length;
+  const mcp = input.origin + "/mcp";
+
+  const siteRows = sites
+    .map((p) => {
+      const op = working.get(p.id);
+      const note = op
+        ? `${happened(op)[0].toUpperCase()}${happened(op).slice(1)}…`
+        : p.live
+          ? ""
+          : p.head
+            ? "Offline, only you can see it"
+            : "Not online yet";
+      return `<li><span aria-hidden="true" class="dot ${op ? "now" : p.live ? "" : "off"}"></span><div>${p.live ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer" title="${e(p.name)} (${e(new URL(p.url).hostname)})">${e(p.name)}</a>` : `<strong>${e(p.name)}</strong>`}${note ? `<small>${e(note)}</small>` : ""}</div>${opens("site-" + p.id, "Manage", "Manage " + p.name)}</li>`;
     })
     .join("");
-  const localToggle = localSignInForced
-    ? '<p class="help">Sign-in from AI apps on your computer is on, set by the ALLOW_LOOPBACK_CALLBACKS Worker variable.</p>'
+  const say = "Publish this page with Publisher.";
+  const websites = `<section class="tile span-8" aria-label="Your websites">${tileHead("Your websites", "01")}<div class="websites"><div class="count"><div><p class="online">${online}</p><p>online now</p></div><div><p class="places"><span>Places</span><strong>${sites.length} of ${LIMITS.projects}</strong></p><progress max="${LIMITS.projects}" value="${sites.length}" aria-label="Places used"></progress></div></div>${
+    sites.length
+      ? `<ul class="sites ${sites.length > 12 ? "many" : ""}">${siteRows}</ul>`
+      : `<div class="first"><h3>Your first website<br>starts in a chat.</h3><p>Make something in Claude, ChatGPT or another AI app. When you like it, say this in the same chat:</p><div class="inline"><span class="quote">“${say}”</span>${copy(say, "Copy the sentence", "button line")}</div><p class="small muted">Its name and address will then appear here.</p></div>`
+  }</div></section>`;
+
+  const apps = `<section class="tile span-4" id="connections" aria-label="Your AI apps">${tileHead("Your AI apps", "02")}<p class="small muted">Give this address to Claude, ChatGPT or another AI app, so it can publish for you.</p><div class="stack"><label class="small" for="mcp-url">Connection address</label><div class="inline"><input id="mcp-url" class="field" readonly value="${e(mcp)}">${copy(mcp, "Copy the connection address", "button")}</div></div><ul class="lines bottom">${
+    clients.length
+      ? clients
+          .slice(0, 2)
+          .map(
+            (c) =>
+              `<li class="row"><div><strong>${e(c.name)}</strong></div><span>${c.lastUsed ? time(c.lastUsed) : "Not used yet"}</span></li>`,
+          )
+          .join("")
+      : "<li><strong>No AI app is connected yet.</strong></li>"
+  }</ul><div class="inline">${opens("connect", "Show me where to paste it", "", "button line")}${clients.length ? opens("apps", clients.length > 2 ? `Manage all ${clients.length}` : "Manage", "Manage connected AI apps", "button line") : ""}</div></section>`;
+
+  const entry = (op: Operation) =>
+    `<strong>${e(sites.find((p) => p.id === op.project)?.name ?? op.name ?? "A website")}</strong> ${happened(op)}`;
+  const activity = `<section class="tile span-4" aria-label="Recent activity">${tileHead("Recent activity", "03")}${
+    operations.length
+      ? `<ul class="lines">${operations
+          .slice(0, 4)
+          .map(
+            (op) =>
+              `<li class="row"><div>${entry(op)}</div>${time(op.created)}</li>`,
+          )
+          .join(
+            "",
+          )}</ul><p class="bottom">${opens("activity", operations.some((op) => op.state === "failed") ? "See what went wrong" : "See more")}</p>`
+      : '<p class="muted">Nothing yet. When a website goes online, changes or goes offline, you see it here.</p>'
+  }</section>`;
+
+  const localToggle = input.localSignInForced
+    ? '<span title="Set by the ALLOW_LOOPBACK_CALLBACKS Worker variable">Always on</span>'
     : form(
         "/connections/local",
         csrf,
-        hidden("enabled", localSignIn ? "false" : "true") +
-          `<p class="help">${localSignIn ? "On: AI apps on your computer, such as Claude Code, can ask to connect. Any program on this computer can open the approval page, so approve only sign-ins you just started." : "Off: AI apps on your computer, such as Claude Code, cannot connect. Web apps such as ChatGPT, Claude and Muse are not affected."}</p><button class="quiet-button">${localSignIn ? "Turn off computer apps" : "Allow AI apps on this computer"}</button>`,
+        hidden("enabled", input.localSignIn ? "false" : "true") +
+          `<button class="mini" aria-label="${input.localSignIn ? "Turn off" : "Allow"} AI apps on this computer">${input.localSignIn ? "Turn off" : "Allow"}</button>`,
       );
-  const rows = projects.projects
-    .map(
-      (p) =>
-        `<article class="project-row"><div class="project-line"><a class="project-url" href="${e(p.url)}" target="_blank" rel="noreferrer" title="${e(p.name)} (${e(new URL(p.url).hostname)})">${e(p.name)}</a><span class="status ${p.live ? "live" : ""}">${p.live ? "Published" : "Private / unpublished"}</span></div><details class="project-details"><summary>Manage</summary><div class="project-management"><a class="project-address" href="${e(p.url)}" target="_blank" rel="noreferrer">${e(new URL(p.url).hostname)} ↗</a><small>Project ID: ${e(p.id)}</small><div class="project-actions">${p.head ? form("/export", csrf, hidden("project", p.id) + '<button class="quiet-button">Export files</button>') : ""}${form("/unpublish", csrf, hidden("project", p.id) + hidden("base", p.head) + '<button class="quiet-button">Unpublish</button>')}</div><details><summary>Delete permanently</summary>${form("/delete", csrf, hidden("project", p.id) + hidden("base", p.head) + `<label>Enter <code>${e(p.id)}</code> to delete this project and its history<input name="confirmation" required autocomplete="off"></label><button class="danger">Delete project permanently</button>`)}</details></div></details></article>`,
-    )
-    .join("");
-  const activity = operations
-    .map((op) => {
-      const project = projects.projects.find((p) => p.id === op.project);
-      return `<article class="operation"><div class="operation-head"><strong>${e(project?.name ?? op.kind)}</strong><span>${e(op.state)}</span></div><time datetime="${e(new Date(op.created).toISOString())}">${e(new Date(op.created).toISOString().replace("T", " ").slice(0, 16))} UTC · ${e(op.kind)}</time>${op.reachable === false ? "<p>Awaiting public address availability</p>" : ""}${op.error ? `<p>${e(op.error.message)}</p>` : ""}<details><summary>Operation details</summary><code>${e(op.id)}</code><p>Attempts: ${e(op.attempts)}</p></details></article>`;
-    })
-    .join("");
-  return `<div class="workspace"><section class="panel projects-panel"><div class="panel-heading"><h2>Public projects</h2><small>${projects.projects.length} projects · ${(projects.retained_bytes / 1024 / 1024).toFixed(2)} / 250 MiB</small></div><div class="panel-scroll" tabindex="0" role="region" aria-label="Projects">${rows || '<div class="empty"><strong>Your first site starts in a chat.</strong><p>Connect ChatGPT, Claude or another AI app, choose the files you want to share, and ask Publisher to publish them here.</p></div>'}${projects.next_cursor ? '<p class="help">Showing the first 50 projects. Ask Publisher in your AI app to list more.</p>' : ""}</div></section>
-<section class="panel connect-panel" id="connections"><div class="panel-heading"><h2>AI connections</h2></div><div class="panel-scroll" tabindex="0" role="region" aria-label="AI connections and installation receipt"><p>Start a site in one AI app, keep editing it in another.</p><label for="mcp-url">MCP server URL</label><input id="mcp-url" readonly value="${e(origin)}/mcp"><p class="help">Add this URL as a custom MCP server or connector: ChatGPT → Plugins → Add custom MCP server; Claude → Settings → Connectors → Add custom connector.</p><h3>Connected apps</h3>${clientRows || '<p class="help">No AI app is connected yet.</p>'}<details><summary>AI apps on this computer</summary>${localToggle}</details>${refused ? `<details><summary>Last refused sign-in</summary><p class="help">${e(refused.name || "Unnamed app")} · ${e(new Date(refused.at).toISOString().replace("T", " ").slice(0, 16))} UTC</p><p class="help">Callback: <code>${e(refused.callbacks.join(", ") || "(none sent)")}</code><br>Client authentication: <code>${e(refused.method)}</code></p></details>` : ""}<details><summary>Installation receipt & connection help</summary><p>ChatGPT: if the option is missing, check Settings → Security and login → Developer mode. Availability depends on your account and workspace.</p><pre>${e(JSON.stringify(receipt, null, 2))}</pre></details></div></section>
-<section class="panel activity-panel"><div class="panel-heading"><h2>Recent operations</h2><a href="/" class="help">Refresh</a></div><div class="panel-scroll" tabindex="0" role="region" aria-label="Recent operations">${activity || "<p>No operations yet. Publication progress will appear here.</p>"}</div></section>
-${cloudflareSettings(origin, account, csrf, connected)}
-<section class="panel updates-panel"><div class="panel-heading"><h2>Publisher updates</h2></div><div class="panel-scroll" tabindex="0" role="region" aria-label="Publisher updates"><p>Installed version: <strong>${e(version)}</strong></p><p>Installed from: <a href="https://publisher.jumpermcp.dev/" target="_blank" rel="noreferrer">jumpermcp.dev</a></p><p>Update state: ${e(update?.state === "review" && update.release.manifest.version === version ? "up to date" : (update?.state ?? "No update checked"))}.</p>${update?.error ? `<p role="alert">${e(update.error.message)}</p>` : ""}${form("/updates/check", csrf, "<button>Check for updates</button>")}${update?.state === "review" ? `<h3>${update.release.manifest.version === version ? "Release notes" : "Review"} ${e(update.release.manifest.version)}</h3><pre>${e(update.release.manifest.notes)}</pre>${update.release.manifest.version === version ? '<p role="status">You already have this version installed.</p>' : form("/updates/apply", csrf, hidden("update", update.id) + "<button>Update Publisher</button>")}` : ""}<details><summary>How updates work</summary><p>Publishing pauses between steps during an update and resumes afterward. Your projects stay in your Cloudflare account.</p></details></div></section></div><div class="inline-meta"><small>${e(new URL(origin).hostname)}</small><span class="status ${connected ? "live" : ""}">${connected ? "Website publishing connected" : "Connect Cloudflare in Settings"}</span></div>`;
+  const settings = `<section class="tile span-5" id="settings" aria-label="Settings">${tileHead("Settings", "04")}<ul class="lines">${row(`Publishing key: ${connected ? "connected" : "missing"}`, "Lets Publisher put websites online.", opens("key", connected ? "Replace" : "Add", (connected ? "Replace" : "Add") + " publishing key"))}${row("Password", "Opens this page and connects AI apps.", opens("password", "Change", "Change password"))}${row(`AI apps on this computer: ${input.localSignIn ? "allowed" : "off"}`, input.localSignIn ? "Approve only sign-ins you just started yourself." : "Only needed for Claude Code, Codex and Cursor.", localToggle)}${row("About this Publisher", `Version ${e(input.version)}, updates and details for support.`, opens("about", "Show", "Show details about this Publisher"))}</ul></section>`;
+
+  const newer =
+    update?.state === "review" &&
+    update.release.manifest.version !== input.version;
+  const check = form(
+    "/updates/check",
+    csrf,
+    '<button class="button line">Check for updates</button>',
+  );
+  const notes =
+    update?.state === "review"
+      ? dialog(
+          "notes",
+          newer ? "What’s new" : "In this version",
+          `<pre>${e(update.release.manifest.notes)}</pre>`,
+        )
+      : "";
+  const notice = !connected
+    ? {
+        now: true,
+        top: "One thing to do",
+        big: "Add your key",
+        text: "Publisher needs a key from Cloudflare before it can put websites online. We show you every step.",
+        action: opens("key", "Show me how", "", "button line"),
+      }
+    : updating
+      ? {
+          now: false,
+          top: "Updating",
+          big: update!.release.manifest.version,
+          text: `The new version is being installed. Your websites stay online.${update!.error ? " Last try: " + update!.error.message : ""}`,
+          action: "",
+        }
+      : newer
+        ? {
+            now: true,
+            top: "Update ready",
+            big: update!.release.manifest.version,
+            text: "A new version of Publisher. Your websites stay online while it installs.",
+            action: `${form("/updates/apply", csrf, hidden("update", update!.id) + '<button class="button line">Update Publisher</button>')}<button type="button" class="mini" popovertarget="notes">What’s new?</button>`,
+          }
+        : !clients.length
+          ? {
+              now: true,
+              top: "One thing to do",
+              big: "Connect an app",
+              text: "Your key works. Now tell Claude, ChatGPT or another AI app where your Publisher is.",
+              action: opens("connect", "Show me how", "", "button line"),
+            }
+          : update?.state === "failed"
+            ? {
+                now: false,
+                top: "Update did not work",
+                big: "Try again",
+                text: `Nothing is lost, your websites are fine. ${update.error?.message ?? ""}`,
+                action: check,
+              }
+            : update?.state === "review"
+              ? {
+                  now: false,
+                  top: "Updates",
+                  big: "Up to date",
+                  text: "You already have this version installed.",
+                  action: check + opens("notes", "What is in it?"),
+                }
+              : {
+                  now: false,
+                  top: "Updates",
+                  big: input.version,
+                  text: "This is your version of Publisher. Check now and then for a newer one.",
+                  action: check,
+                };
+  const noticeTile = `<section class="tile span-3 notice ${notice.now ? "now" : ""}" aria-label="${e(notice.top)}"><div class="tile-head"><h2>${e(notice.top)}</h2><span class="index">05</span></div><div><strong>${e(notice.big)}</strong><p class="small">${e(notice.text)}</p></div><div class="stack">${notice.action}</div></section>`;
+
+  const dialogs = [
+    ...sites.map((p) => siteDialog(p, csrf, working.get(p.id), sites.length)),
+    dialog(
+      "key",
+      connected ? "Replace your publishing key" : "Add your publishing key",
+      keyDialog(input.account, csrf),
+    ),
+    dialog("password", "Change your password", passwordDialog(csrf)),
+    dialog(
+      "connect",
+      "Where to paste the address",
+      `<div class="inline"><input class="field" readonly aria-label="Connection address" value="${e(mcp)}">${copy(mcp, "Copy the connection address", "button")}</div><ol class="steps"><li><b>1</b><div><p><strong>Claude:</strong> Settings, then Connectors, then Add custom connector.</p><p><strong>ChatGPT:</strong> Plugins, then Add custom MCP server. Not there? Turn on developer mode under Settings, Security and login.</p></div></li><li><b>2</b><p>Paste the address, with <strong>/mcp</strong> at the end.</p></li><li><b>3</b><p>Sign in with your Publisher password and choose <strong>Allow</strong>.</p></li></ol><p class="small"><a href="https://jumpermcp.dev/publisher/docs/" target="_blank" rel="noreferrer">Steps for Claude Code, Codex, Cursor and others</a></p>${refused ? `<details class="small"><summary>Last refused sign-in</summary><p>${e(refused.name || "Unnamed app")}, ${time(refused.at)}</p><p>Callback: <code>${e(refused.callbacks.join(", ") || "(none sent)")}</code></p><p>Client authentication: <code>${e(refused.method)}</code></p></details>` : ""}`,
+    ),
+    clients.length
+      ? dialog(
+          "apps",
+          "Connected AI apps",
+          `<p>These apps can publish and change your websites. Disconnect the ones you no longer use.</p><ul class="lines">${clients.map((c) => clientRow(c, csrf)).join("")}</ul>`,
+        )
+      : "",
+    operations.length
+      ? dialog(
+          "activity",
+          "Recent activity",
+          `<ul class="lines">${operations.map((op) => `<li><div class="row"><div>${entry(op)}</div>${time(op.created)}</div>${op.error ? `<p class="small muted">${e(op.error.message)} <code>${e(op.error.code)}</code></p>` : ""}</li>`).join("")}</ul>`,
+        )
+      : "",
+    dialog(
+      "about",
+      "About this Publisher",
+      `<p>Version <strong>${e(input.version)}</strong>, installed from <a href="https://publisher.jumpermcp.dev/" target="_blank" rel="noreferrer">jumpermcp.dev</a>. ${(input.projects.retained_bytes / MiB).toFixed(1)} of ${LIMITS.retainedBytes / MiB} MB used.</p>${check}<p>If someone helps you with a problem, send them this. It contains no password and no key.</p><div class="inline">${copy(JSON.stringify(input.receipt, null, 2), "Copy the details", "button line")}</div><details class="small"><summary>Show the details</summary><pre>${e(JSON.stringify(input.receipt, null, 2))}</pre></details>`,
+    ),
+    notes,
+  ].join("");
+  return `<div class="grid panel-grid"${working.size || updating ? " data-busy" : ""}>${websites}${apps}${activity}${settings}${noticeTile}</div>${dialogs}`;
 }

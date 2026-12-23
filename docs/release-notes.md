@@ -1,3 +1,16 @@
+# 0.1.29 — New design, undo and put back online
+
+- **New design.** Everything is visible on one screen, in plainer words. Details open in a window on top.
+- **Undo.** Bring back the version before the last change, right from the control panel.
+- **Put back online.** A website you took offline returns with one click, at the same address and with the same content.
+- **Copy.** Copy the connection address, a website's address or the details for support with one click.
+- **An easier publishing key.** The button opens Cloudflare's form already filled in.
+- **Live progress.** The control panel updates by itself while a website goes online.
+- **Deleting** now asks you to type the word delete instead of the project ID.
+- **New names.** "AI connections" is now "Your AI apps", "Recent operations" is "Recent activity", and "Revoke" is "Disconnect".
+
+Existing connections, websites and settings stay in place.
+
 # 0.1.28 — Gemini web registration
 
 - **Gemini custom apps.** Publisher accepts Google's six callback URLs for a single custom connector. In Gemini, open **Connectors → Custom**, paste your Publisher URL ending in `/mcp` and leave the advanced OAuth fields blank. Sign in on your Publisher and approve access.

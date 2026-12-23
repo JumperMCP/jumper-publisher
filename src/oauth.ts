@@ -39,11 +39,11 @@ async function registrationError(metadata: Record<string, unknown>, env: Env) {
   )
     return {
       description:
-        "Sign-in from AI apps on your own computer (localhost callbacks), such as Claude Code, is turned off. The Publisher owner can turn it on in the Publisher control panel under AI connections.",
+        "Sign-in from AI apps on your own computer (localhost callbacks), such as Claude Code, is turned off. The Publisher owner can turn it on in the Publisher control panel under Settings > AI apps on this computer.",
     };
   return {
     description:
-      "Check the callbacks and client authentication method under AI connections > Last refused sign-in. Publisher accepts ChatGPT, Claude, Gemini web, Antigravity, Muse, Cursor, Grok and configured HTTPS callbacks. Gemini callbacks must share one custom connector ID. Public clients can use localhost when enabled.",
+      "Check the callbacks and client authentication method under Your AI apps > Show me where to paste it > Last refused sign-in. Publisher accepts ChatGPT, Claude, Gemini web, Antigravity, Muse, Cursor, Grok and configured HTTPS callbacks. Gemini callbacks must share one custom connector ID. Public clients can use localhost when enabled.",
   };
 }
 

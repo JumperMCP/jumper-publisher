@@ -12,7 +12,10 @@ const geminiCallbacks = ["r", "a"].flatMap((path) =>
   ),
 );
 
-async function start(extra: Record<string, string> = {}) {
+async function start(
+  extra: Record<string, string> = {},
+  outboundService?: (request: Request) => Promise<Response>,
+) {
   return new Miniflare(
     convertV4MiniflareOptions({
       modules: true,
@@ -36,6 +39,7 @@ async function start(extra: Record<string, string> = {}) {
         SETUP_EXPIRES_AT: String(Date.now() + 60000),
         ...extra,
       },
+      outboundService,
     }),
   );
 }
@@ -97,7 +101,7 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
     r = await call("/", { headers: { Cookie: cookie } });
     assert.equal(r.status, 200);
     const html = await r.text();
-    assert.match(html, /Public projects/);
+    assert.match(html, /Your websites/);
     assert.doesNotMatch(html, /a secure owner password/);
     const csrf = html.match(/name="csrf" value="([^"]+)"/)![1];
     r = await call("/logout", {
@@ -140,7 +144,7 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
       }),
     });
     assert.equal(r.status, 400);
-    assert.match(await r.text(), /AI connections/);
+    assert.match(await r.text(), /AI apps on this computer/);
     // Keep the last callback visible when a six-URI registration fails.
     const refused = [
       ...geminiCallbacks.slice(0, 5),
@@ -221,7 +225,7 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
       headers: { Cookie: loginCookie },
     });
     assert.equal(r.status, 200);
-    assert.match(await r.text(), /Allow project access/);
+    assert.match(await r.text(), /Do not allow/);
     r = await call("/login", {
       method: "POST",
       headers: {
@@ -268,12 +272,12 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
     assert.equal(r.status, 400);
     const connectionError = await r.text();
     assert.match(connectionError, /Invalid client_id/);
-    assert.match(connectionError, /Retry connecting your AI client/);
+    assert.match(connectionError, /Retry connecting your AI app/);
     assert.doesNotMatch(connectionError, /The operation could not complete/);
     r = await call("/authorize?" + authQuery, { headers: { Cookie: cookie } });
     assert.equal(r.status, 200);
     const consentHtml = await r.text();
-    assert.match(consentHtml, /Connect your AI client/);
+    assert.match(consentHtml, /Let .+ in\?/);
     assert.doesNotMatch(consentHtml, /class="warning"/);
     const handle = consentHtml.match(/name="handle" value="([^"]+)"/)![1],
       consentCookie = r.headers.get("set-cookie")!.split(";")[0];
@@ -511,7 +515,7 @@ test("AI connections: owner turns on local sign-in, sees the client, and revokes
     r = await call("/", { headers: { Cookie: cookie } });
     let html = await r.text();
     const csrf = html.match(/name="csrf" value="([^"]+)"/)![1];
-    assert.match(html, /AI connections/);
+    assert.match(html, /Your AI apps/);
     assert.match(html, /No AI app is connected yet/);
     const register = () =>
       call("/oauth/register", {
@@ -586,7 +590,7 @@ test("AI connections: owner turns on local sign-in, sees the client, and revokes
     html = await r.text();
     assert.match(html, /Claude Code/);
     assert.match(html, /an app on your computer \(localhost\)/);
-    assert.match(html, /last used/);
+    assert.match(html, /Last used/);
     const grant = html.match(
       /action="\/connections\/revoke"><input type="hidden" name="csrf" value="[^"]+"><input type="hidden" name="grant" value="([^"]+)"/,
     )![1];
@@ -634,7 +638,7 @@ test("owner changes the password: other browsers and AI apps are signed out", as
     r = await call("/", { headers: { Cookie: cookie } });
     let html = await r.text();
     const csrf = html.match(/name="csrf" value="([^"]+)"/)![1];
-    assert.match(html, /Change Publisher login password/);
+    assert.match(html, /Change your password/);
     r = await call("/oauth/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -724,7 +728,7 @@ test("owner changes the password: other browsers and AI apps are signed out", as
     }
     r = await call("/", { headers: { Cookie: newCookie } });
     html = await r.text();
-    assert.match(html, /Change Publisher login password/);
+    assert.match(html, /Change your password/);
     assert.match(html, /No AI app is connected yet/);
     r = await post("/login", "", { password: "a secure owner password" });
     assert.equal(r.status, 401);
@@ -1046,6 +1050,69 @@ test("upload links: binary file and ZIP reach a draft without passing through MC
       body: "x",
     });
     assert.equal(r.status, 401);
+  } finally {
+    await mf.dispose();
+  }
+});
+
+test("the installer's key is checked, accepted once and shown as connected; owner actions are routed", async () => {
+  let checked = 0;
+  const mf = await start(
+    { HANDOFF_TOKEN_HASH: await sha256("handoff-token") },
+    async (request) => {
+      checked++;
+      return request.headers.get("Authorization") ===
+        "Bearer a-valid-publishing-key"
+        ? Response.json({ success: true, result: { subdomain: "test" } })
+        : Response.json({ success: false }, { status: 403 });
+    },
+  );
+  try {
+    const post = (
+      path: string,
+      fields: Record<string, string>,
+      headers: Record<string, string> = {},
+    ) =>
+      mf.dispatchFetch(origin + path, {
+        method: "POST",
+        redirect: "manual",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/x-www-form-urlencoded",
+          ...headers,
+        },
+        body: new URLSearchParams(fields),
+      });
+    const deliver = (token: string, bearer = "handoff-token") =>
+      post("/handoff", { token }, { Authorization: "Bearer " + bearer });
+    assert.equal(
+      (await deliver("a-valid-publishing-key", "wrong")).status,
+      403,
+    );
+    assert.equal(checked, 0);
+    assert.equal((await deliver("a-wrong-publishing-key!")).status, 403);
+    assert.equal((await deliver("a-valid-publishing-key")).status, 200);
+    assert.equal((await deliver("a-wrong-publishing-key!")).status, 200);
+    assert.equal(checked, 2, "a delivered key cannot be replaced this way");
+    const setup = await post("/setup", {
+      token: "setup-token",
+      password: "a secure owner password",
+    });
+    const Cookie = setup.headers.get("set-cookie")!.split(";")[0];
+    const html = await (
+      await mf.dispatchFetch(origin + "/", { headers: { Cookie } })
+    ).text();
+    assert.match(html, /Publishing key: connected/);
+    assert.doesNotMatch(html, /a-valid-publishing-key/);
+    const csrf = html.match(/name="csrf" value="([^"]+)"/)![1];
+    const act = async (path: string, confirmation = "") =>
+      (
+        await post(path, { csrf, project: "missing", confirmation }, { Cookie })
+      ).text();
+    for (const path of ["/undo", "/republish", "/unpublish"])
+      assert.match(await act(path), /Project not found/, path);
+    assert.match(await act("/delete", "missing"), /Type the word delete/);
+    assert.match(await act("/delete", " Delete "), /Project not found/);
   } finally {
     await mf.dispose();
   }

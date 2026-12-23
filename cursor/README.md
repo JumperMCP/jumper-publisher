@@ -13,10 +13,10 @@ Works in Cursor and Grok Bot.
 
 ## Before you use it
 
-1. Install your own Publisher once at [publisher.jumpermcp.dev](https://publisher.jumpermcp.dev) (about 5 minutes): sign in to Cloudflare, choose an account, create your Publisher password, and add a Cloudflare API token with **Workers Scripts: Edit** permission in your Publisher's settings.
-2. Copy the **MCP URL** from your Publisher's control panel under **AI connections**. It ends in `/mcp`.
+1. Install your own Publisher once at [publisher.jumpermcp.dev](https://publisher.jumpermcp.dev) (about 5 minutes): sign in to Cloudflare, choose an account, create your Publisher password, and add a publishing key: your Publisher opens Cloudflare's form already filled in (**Workers Scripts: Edit**), you create the token there and paste it back.
+2. Copy the **Connection address** (your MCP URL) from your Publisher's control panel under **Your AI apps**. It ends in `/mcp`.
 3. Install the plugin and set **PUBLISHER_URL** to that URL (Dashboard → **Plugins** → **Configure**).
-4. On first use, sign in with your Publisher password and approve access. In the Cursor desktop app, first choose **Allow AI apps on this computer** under **AI connections** in your control panel: the desktop app signs in through your computer. Cursor on the web, Cloud Agents and Grok Bot don't need this.
+4. On first use, sign in with your Publisher password and approve access. In the Cursor desktop app, first choose **Allow** under **Settings → AI apps on this computer** in your control panel: the desktop app signs in through your computer. Cursor on the web, Cloud Agents and Grok Bot don't need this.
 
 ## What it sends, and where
 

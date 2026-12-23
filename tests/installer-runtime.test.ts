@@ -10,6 +10,7 @@ const key = "11".repeat(32);
 async function fixture(
   outboundService?: (request: Request) => Promise<Response>,
   hostedAssets?: (request: Request) => Promise<Response>,
+  automaticKey = false,
 ) {
   const script = await readFile("dist/installer/worker.js", "utf8");
   const config = JSON.parse(await readFile("wrangler.installer.jsonc", "utf8"));
@@ -40,7 +41,7 @@ async function fixture(
         RELEASE_PUBLIC_KEY: hostedAssets
           ? config.vars.RELEASE_PUBLIC_KEY
           : "test",
-        REFRESH_HANDOFF_VERIFIED: "false",
+        AUTOMATIC_KEY: String(automaticKey),
       },
       outboundService,
       serviceBindings: hostedAssets ? { ASSETS: hostedAssets } : undefined,
@@ -57,6 +58,7 @@ async function fixture(
           credential?: unknown;
           accounts?: unknown;
           expires: number;
+          keyConnected?: boolean;
         }
       | undefined
     >;
@@ -169,7 +171,7 @@ test("progress remains readable while the preflight API call is pending", async 
     await alarm;
     const failed = await (await call()).text();
     assert.match(failed, /HTTP 403; error 10000/);
-    assert.match(failed, /Resume installation/);
+    assert.match(failed, /Try again/);
     assert.doesNotMatch(failed, /src="\/design\/progress.js"/);
   } finally {
     release();
@@ -235,11 +237,11 @@ test("fresh authorization resets the window instead of inheriting idle-page expi
     const deadline = Date.now() + 5000;
     do {
       html = await (await call()).text();
-      if (html.includes("Resume installation")) break;
+      if (html.includes("Try again")) break;
       await new Promise((resolve) => setTimeout(resolve, 100));
     } while (Date.now() < deadline);
     assert.match(html, /activate workers.dev/);
-    assert.match(html, /Resume installation/);
+    assert.match(html, /Try again/);
   } finally {
     await mf.dispose();
   }
@@ -314,5 +316,91 @@ test("earlier installer hosts redirect to the current origin; unknown hosts are 
     assert.equal(r.status, 400);
   } finally {
     await mf.dispose();
+  }
+});
+
+test("the automatic key reaches the Publisher, is never stored, and falls back to the manual step", async () => {
+  for (const outcome of ["delivered", "not offered", "refused"] as const) {
+    const calls: string[] = [];
+    let delivered = "";
+    const { mf, stub, call } = await fixture(
+      async (request) => {
+        const url = new URL(request.url);
+        calls.push(`${request.method} ${url.hostname} ${url.pathname}`);
+        if (url.hostname === "publisher-key.owner.workers.dev") {
+          if (url.pathname === "/login") return new Response("Sign in");
+          assert.equal(request.headers.get("Authorization"), "Bearer handoff");
+          delivered = new URLSearchParams(await request.text()).get("token")!;
+          return new Response(null, {
+            status: outcome === "refused" ? 403 : 200,
+          });
+        }
+        assert.equal(url.hostname, "api.cloudflare.com");
+        if (url.pathname.endsWith("/permission_groups"))
+          return outcome === "not offered"
+            ? Response.json({ success: false }, { status: 403 })
+            : Response.json({
+                success: true,
+                result: [{ id: "group", name: "Workers Scripts Write" }],
+              });
+        if (request.method === "POST") {
+          const body = (await request.json()) as { policies: unknown };
+          assert.deepEqual(body.policies, [
+            {
+              effect: "allow",
+              permission_groups: [{ id: "group" }],
+              resources: { "com.cloudflare.api.account.test-account": "*" },
+            },
+          ]);
+          return Response.json({
+            success: true,
+            result: { id: "key-id", value: "new-publishing-key" },
+          });
+        }
+        return Response.json({ success: true, result: {} });
+      },
+      undefined,
+      true,
+    );
+    try {
+      await stub.seed({
+        id: "key",
+        csrf: "csrf",
+        step: "handoff",
+        account: "test-account",
+        worker: "publisher-key",
+        subdomain: "owner",
+        setup: "setup",
+        handoff: "handoff",
+        expires: Date.now() + 60000,
+        credential: await encrypt(
+          { access_token: "test-only", scopes: [] },
+          key,
+        ),
+      });
+      await stub.advance();
+      const state = (await stub.snapshot())!;
+      assert.equal(state.step, "complete", outcome);
+      assert.equal(state.error, undefined);
+      assert.equal(state.credential, undefined);
+      assert.equal(state.keyConnected, outcome === "delivered");
+      assert.doesNotMatch(JSON.stringify(state), /new-publishing-key/);
+      assert.equal(
+        delivered,
+        outcome === "not offered" ? "" : "new-publishing-key",
+      );
+      assert.equal(
+        calls.some((c) => c.startsWith("DELETE") && c.endsWith("/key-id")),
+        outcome === "refused",
+        "an undelivered key is removed again",
+      );
+      const html = await (await call()).text();
+      assert.equal(
+        /add a key from Cloudflare/.test(html),
+        outcome !== "delivered",
+      );
+    } finally {
+      await mf.dispose();
+    }
   }
 });

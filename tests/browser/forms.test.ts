@@ -51,16 +51,11 @@ test("native installer and owner forms preserve Origin and permit OAuth navigati
           ? page(
               "Consent",
               form("/approve", "browser-csrf", "<button>Approve</button>"),
-              200,
-              {},
-              callbackOrigin + "/callback",
+              { formRedirect: callbackOrigin + "/callback" },
             )
           : req.url === "/success"
             ? new Response("Saved")
-            : installationPage(
-                { step: "authorize", csrf: "browser-csrf" },
-                false,
-              );
+            : installationPage({ step: "authorize", csrf: "browser-csrf" });
     // Redirected requests bypass Playwright's route stubs. Use a second
     // loopback origin so the browser exercises real redirects without network.
     const headers = new Headers(response.headers);
@@ -147,7 +142,6 @@ test("installer progress updates in place without browser redirects", async () =
             subdomain: "owner",
             setup: "test",
           },
-      false,
     );
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(await response.text());

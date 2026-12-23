@@ -20,7 +20,7 @@
     "publisher_url": {
       "type": "string",
       "title": "Publisher MCP URL",
-      "description": "The MCP URL of your own Publisher, from its control panel under AI connections. It ends in /mcp, for example https://publisher-1a2b3c4d.your-name.workers.dev/mcp. Install a Publisher first at https://publisher.jumpermcp.dev.",
+      "description": "The MCP URL of your own Publisher, from its control panel under Your AI apps. It ends in /mcp, for example https://publisher-1a2b3c4d.your-name.workers.dev/mcp. Install a Publisher first at https://publisher.jumpermcp.dev.",
       "required": true
     }
   }

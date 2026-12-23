@@ -1,6 +1,12 @@
 import { dashboard } from "./dashboard";
 import { AuthorizationError } from "@cloudflare/workers-oauth-provider";
-import { ownerLogin, ownerSetup } from "./owner-ui";
+import {
+  consentHelp,
+  consentPage,
+  ownerLogin,
+  ownerSetup,
+  setupHelp,
+} from "./owner-ui";
 import { Updates } from "./updates";
 import { refreshCloudflare } from "./cloudflare-oauth";
 import { DurableObject } from "cloudflare:workers";
@@ -30,7 +36,7 @@ import { readBounded } from "./files";
 import { handleMcp } from "./mcp";
 import { Uploads } from "./uploads";
 import { SCOPES, callbacks, loopbackForced, oauthHelpers } from "./oauth";
-import { callbackAllowed, loopbackCallback } from "./oauth-policy";
+import { callbackAllowed } from "./oauth-policy";
 import { escapeHtml as e, form, hidden, page } from "./ui";
 
 export class Publisher extends DurableObject<Env> {
@@ -137,13 +143,13 @@ export class Publisher extends DurableObject<Env> {
         const url = new URL(request.url);
         const consentRetry =
           url.pathname === "/authorize" && request.method === "GET"
-            ? `<p><a href="${e(url.pathname + url.search)}">Retry connecting your AI client</a></p><p>If this continues, return to your AI client (ChatGPT, Claude, …) and start Connect again. Your Publisher password does not need to be reset.</p>`
+            ? `<p><a href="${e(url.pathname + url.search)}">Retry connecting your AI app</a></p><p>If this continues, go back to your AI app and start connecting again. Your Publisher password is fine.</p>`
             : "";
         return request.headers.get("accept")?.includes("text/html")
           ? page(
-              "Action could not complete",
-              `<p>${e(safe.message)}</p>${error instanceof AuthorizationError ? `<p>Connection error: <code>${e(safe.code)}</code>.</p>` : ""}${consentRetry}<p><a href="/">Return to Publisher</a></p>`,
-              status,
+              "That did not work.",
+              `<p class="lead" role="alert">${e(safe.message)}</p>${consentRetry}<p><a class="button" href="/">Back to my Publisher</a></p><p class="small muted">If you ask for help, mention this code: <code>${e(safe.code)}</code></p>`,
+              { status },
             )
           : Response.json(safe, {
               status,
@@ -186,6 +192,37 @@ export class Publisher extends DurableObject<Env> {
     const bytes = await readBounded(request.body, 16384);
     return new URLSearchParams(decoder.decode(bytes));
   }
+  // Checks a publishing key against this installation's account, read-only, before storing it.
+  private async saveKey(token: string) {
+    requireThat(
+      token.length >= 20 && token.length <= 2048,
+      "invalid_token",
+      "This does not look like a Cloudflare key. Copy the long code Cloudflare shows after Create Token.",
+    );
+    const response = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(this.env.ACCOUNT_ID)}/workers/subdomain`,
+      {
+        headers: { Authorization: "Bearer " + token },
+        signal: AbortSignal.timeout(15000),
+      },
+    );
+    requireThat(
+      response.ok,
+      "invalid_token",
+      "Cloudflare did not accept this key. Check that it was copied completely, belongs to the right account and has the Workers Scripts: Edit permission.",
+      403,
+    );
+    const data = (await response.json()) as {
+      success: boolean;
+      result: { subdomain: string };
+    };
+    requireThat(
+      data.success && data.result.subdomain === this.env.ACCOUNT_SUBDOMAIN,
+      "account_mismatch",
+      "This key belongs to a different Cloudflare account. Create it in the account your Publisher runs in.",
+    );
+    await this.credentials.save({ access_token: token, scopes: [] });
+  }
   private async exportLink(id: string, revisionId?: string) {
     const p = this.projects.project(id),
       revision = this.projects.revision(revisionId ?? p.head ?? "", p.id),
@@ -215,32 +252,11 @@ export class Publisher extends DurableObject<Env> {
         "The installation handoff expired or is invalid.",
         403,
       );
-      if (this.store.get("handoff-complete"))
-        return Response.json({ complete: true });
-      const bytes = await readBounded(request.body, 16384);
-      const credential = JSON.parse(
-        decoder.decode(bytes),
-      ) as import("./security").Credential;
-      requireThat(
-        credential.client_id === this.env.CF_OAUTH_CLIENT_ID &&
-          credential.refresh_token &&
-          credential.access_token &&
-          credential.expires_at &&
-          Array.isArray(credential.scopes),
-        "invalid_handoff",
-        "The transferred grant is incomplete.",
-      );
-      const required = JSON.parse(
-        this.env.REQUIRED_CF_SCOPES ?? "[]",
-      ) as string[];
-      requireThat(
-        required.length &&
-          required.every((scope) => credential.scopes.includes(scope)),
-        "missing_scope",
-        "The transferred grant lacks required scopes.",
-      );
-      await this.credentials.save(credential);
-      this.store.put("handoff-complete", true);
+      if (!this.store.get("handoff-complete")) {
+        const body = await this.formData(request);
+        await this.saveKey(body.get("token") ?? "");
+        this.store.put("handoff-complete", true);
+      }
       return Response.json({ complete: true });
     }
     if (path === "/mcp") {
@@ -305,14 +321,13 @@ export class Publisher extends DurableObject<Env> {
     }
     if ((path === "/setup" || path === "/recover") && request.method === "GET")
       return page(
-        path === "/setup"
-          ? "Your Publisher. Your password."
-          : "Reset your Publisher password",
+        path === "/setup" ? "Choose your password." : "Choose a new password.",
         ownerSetup(
           this.env.PUBLISHER_ORIGIN,
           url.searchParams.get("token") ?? "",
           path === "/recover",
         ),
+        { aside: setupHelp },
       );
     if (
       (path === "/setup" || path === "/recover") &&
@@ -329,7 +344,7 @@ export class Publisher extends DurableObject<Env> {
       return this.redirect("/", sessionCookie(session.token));
     }
     if (path === "/login" && request.method === "GET")
-      return page("Sign in", ownerLogin());
+      return page("Welcome back.", ownerLogin());
     if (path === "/login" && request.method === "POST") {
       exactOrigin(request, this.env.PUBLISHER_ORIGIN);
       const body = await this.formData(request);
@@ -342,11 +357,9 @@ export class Publisher extends DurableObject<Env> {
           error instanceof Problem &&
           ["invalid_login", "throttled"].includes(error.code)
         )
-          return page(
-            "Sign in",
-            ownerLogin(returnTo, error.message),
-            error.status,
-          );
+          return page("Welcome back.", ownerLogin(returnTo, error.message), {
+            status: error.status,
+          });
         throw error;
       }
       return this.redirect(
@@ -360,7 +373,7 @@ export class Publisher extends DurableObject<Env> {
     } catch (error) {
       if (request.method === "GET" && path === "/authorize")
         return page(
-          "Sign in to connect your AI client",
+          "Sign in to connect your AI app.",
           ownerLogin(url.pathname + url.search),
         );
       if (request.method === "GET" && path === "/")
@@ -388,10 +401,14 @@ export class Publisher extends DurableObject<Env> {
         const details = await oauth.describeConsent(auth),
           consent = await oauth.beginConsent(auth);
         return page(
-          "Connect your AI client",
-          `<p>Allow <strong>${e(details.clientName)}</strong> to read your projects and publish selected files? The registered client name is self-reported. Continue only if you just started this connection yourself, in ChatGPT or another AI client.</p><p>Callback: <code>${e(auth.redirectUri)}</code></p>${loopbackCallback(auth.redirectUri) ? `<p class="warning"><strong>This sign-in returns to a program on the computer you are using now</strong>, not to a website. Any program on this computer can open this page. Approve only if you started this sign-in yourself a moment ago.</p>` : ""}${form("/authorize", session.csrf, hidden("handle", consent.handle) + `<p>Access: ${e(SCOPES.join(", "))}. Published files become public.</p><button name="decision" value="approve">Allow project access</button> <button name="decision" value="deny">Deny</button>`)}`,
-          200,
-          consent.headers,
+          `Let ${details.clientName} in?`,
+          consentPage(
+            details.clientName,
+            auth.redirectUri,
+            consent.handle,
+            session.csrf,
+          ),
+          { headers: consent.headers, aside: consentHelp },
         );
       }
       requireThat(
@@ -488,44 +505,35 @@ export class Publisher extends DurableObject<Env> {
         return this.redirect("/login", sessionCookie("", 0));
       }
       if (path === "/credentials") {
-        const token = body.get("token") ?? "";
-        requireThat(
-          token.length >= 20 && token.length <= 2048,
-          "invalid_token",
-          "Paste the API token you created using the instructions in Settings → Cloudflare.",
-        );
-        // Read-only validation happens before storing the replacement credential.
-        const response = await fetch(
-          `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(this.env.ACCOUNT_ID)}/workers/subdomain`,
-          {
-            headers: { Authorization: "Bearer " + token },
-            signal: AbortSignal.timeout(15000),
-          },
-        );
-        requireThat(
-          response.ok,
-          "invalid_token",
-          "Cloudflare could not validate account access. Check token permissions.",
-          403,
-        );
-        const data = (await response.json()) as {
-          success: boolean;
-          result: { subdomain: string };
-        };
-        requireThat(
-          data.success && data.result.subdomain === this.env.ACCOUNT_SUBDOMAIN,
-          "account_mismatch",
-          "Cloudflare subdomain does not match this installation.",
-        );
-        await this.credentials.save({ access_token: token, scopes: [] });
+        await this.saveKey(body.get("token") ?? "");
         return this.redirect("/");
       }
-      if (path === "/unpublish" || path === "/delete") {
-        this.projects.remove(
-          body.get("project") ?? "",
+      if (path === "/undo") {
+        const p = this.projects.project(body.get("project") ?? "");
+        requireThat(
+          p.live,
+          "offline",
+          "Put the website back online before you undo a change.",
+          409,
+        );
+        await this.projects.restore(p.id, body.get("base") || null);
+        await this.schedule();
+        return this.redirect("/");
+      }
+      if (["/unpublish", "/republish", "/delete"].includes(path)) {
+        const id = body.get("project") ?? "";
+        const confirmed =
+          body.get("confirmation")?.trim().toLowerCase() === "delete";
+        requireThat(
+          path !== "/delete" || confirmed,
+          "confirmation_required",
+          "Type the word delete to confirm. Nothing was deleted.",
+        );
+        this.projects.request(
+          id,
           body.get("base") || null,
-          path === "/delete" ? "delete" : "unpublish",
-          body.get("confirmation") ?? "",
+          path.slice(1) as "unpublish" | "republish" | "delete",
+          confirmed ? id : "",
         );
         await this.schedule();
         return this.redirect("/");
@@ -533,8 +541,8 @@ export class Publisher extends DurableObject<Env> {
       if (path === "/export") {
         const result = await this.exportLink(body.get("project") ?? "");
         return page(
-          "Download your project",
-          `<p><a href="${e(result.download_url)}">Download all original files (valid for five minutes)</a></p>`,
+          "Your files are ready.",
+          `<p class="lead">You get one ZIP file with everything that belongs to this website.</p><p><a class="button" href="${e(result.download_url)}">Download the files</a></p><p class="small muted">The link works for five minutes. <a href="/">Back to my Publisher</a></p>`,
         );
       }
       throw new Problem("not_found", "Page not found.", 404);
@@ -576,15 +584,10 @@ export class Publisher extends DurableObject<Env> {
             sites: this.store.list("remote:").map(([, v]) => v),
           },
         }),
-        200,
-        {},
-        undefined,
-        true,
-        form(
-          "/logout",
-          session.csrf,
-          "<button><strong>Sign out</strong></button>",
-        ),
+        {
+          cockpit: true,
+          signOut: `<div class="signout">${form("/logout", session.csrf, "<button>Sign out</button>")}</div>`,
+        },
       );
     }
     throw new Problem("not_found", "Page not found.", 404);
@@ -607,9 +610,8 @@ function returnToClient(headers: Headers) {
   headers.delete("Location");
   headers.set("Refresh", `0; url=${url}`);
   return page(
-    "Returning to your AI client",
-    `<p>If nothing happens, <a href="${e(url)}">continue to your AI client</a>.</p>`,
-    200,
-    headers,
+    "Taking you back.",
+    `<p class="lead">Your AI app opens again in a moment.</p><p><a class="button" href="${e(url)}">Continue to your AI app</a></p>`,
+    { headers },
   );
 }

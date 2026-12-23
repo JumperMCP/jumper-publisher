@@ -32,7 +32,7 @@
     "RELEASE_PUBLIC_KEY": "J8n5q/f3GMMG0dX27iwZxYx9K5+QLDbbRl/yQiwy/9M=",
     "ALLOWED_CALLBACKS": "[]",
     "FILE_DOWNLOAD_HOSTS": "[]",
-    "REFRESH_HANDOFF_VERIFIED": "false"
+    "AUTOMATIC_KEY": "false"
   },
   "observability": {
     "enabled": false

@@ -58,14 +58,14 @@ You're cutting out the middleman: No GitHub needed, or other file host, or termi
 
 1. Open [publisher.jumpermcp.dev](https://publisher.jumpermcp.dev/), choose **Install on my Cloudflare**, and sign in to Cloudflare. If you're interrupted, the installer resumes where it stopped.
 2. Open the setup link the installer shows you and create your password. The link is single-use and expires quickly, so nobody else can claim your Publisher.
-3. In your Publisher's **Settings**, add a Cloudflare API token with **Edit** permission for **Workers Scripts**. The installer walks you through creating it. Paste the Cloudflare API token *only* in the Publisher, never into a chat. This API token connects your Publisher with your Cloudflare. Jumper MCP (from where you started the installer) will not get to know it.
-4. Add Publisher to your AI agent, using the *MCP URL* from your Publisher's **AI connections** panel, including `/mcp` at the end. Your agent will prompt you to authenticate, using your owner password. Details below, per agent vendor.
+3. In your Publisher, choose **Add your key → Show me how**. It opens Cloudflare's API token form already filled in (**Edit** permission for **Workers Scripts**). Create the token and paste it *only* in the Publisher, never into a chat. This API token connects your Publisher with your Cloudflare. Jumper MCP (from where you started the installer) will not get to know it.
+4. Add Publisher to your AI agent, using the *Connection address* (MCP URL) from **Your AI apps** in your Publisher, including `/mcp` at the end. Your agent will prompt you to authenticate, using your owner password. Details below, per agent vendor.
 
 ## How to use (daily)
 
 Prompt away to create new websites. Reference your Publisher plugin to have the result published. To find an old website, paste its name, project ID, or URL into any connected AI client. It will use Publisher to find the project, without you having to look for the original conversation. Ask to undo, and the previous version goes back online.
 
-Your Publisher cockpit lists every site. From there you can unpublish (hide), export, delete, and update the Publisher itself. If the agent tries to rewrite far more or far less than you asked for (the classic "rest of the code unchanged"), Publisher flags it instead of publishing. Multiple chats editing the same site can't silently overwrite each other (use case: project open in phone session as well as desktop session).
+Your Publisher cockpit lists every site. From there you can undo the last change, take a site offline and put it back online, export, delete, and update the Publisher itself. If the agent tries to rewrite far more or far less than you asked for (the classic "rest of the code unchanged"), Publisher flags it instead of publishing. Multiple chats editing the same site can't silently overwrite each other (use case: project open in phone session as well as desktop session).
 
 --- 
 
@@ -82,10 +82,10 @@ The description above and the "daily use" video refer to chatgpt.com. Jumper Pub
 
 ### Claude
 
-- Either: **Add Connector:** At [claude.ai](https://claude.ai), open **Settings → Connectors → Add custom connector** and paste the MCP URL from your Publisher's **AI connections** panel. Claude signs in through claude.ai and registers with a client secret. The connector is now also available in Claude Desktop, mobile and Claude Code.
+- Either: **Add Connector:** At [claude.ai](https://claude.ai), open **Settings → Connectors → Add custom connector** and paste the MCP URL from your Publisher's **Your AI apps** panel. Claude signs in through claude.ai and registers with a client secret. The connector is now also available in Claude Desktop, mobile and Claude Code.
 - Or: Install the "Jumper Publisher" plugin via the official Claude Directory (submitted, approval pending).
 - Or: **Claude Code CLI with its own connection:** Instead of using claude.ai to create a Connector, you can sign in through `localhost` on your computer: 
-  1. Enable this in your Publisher cockpit: **AI connections → AI apps on this computer**. Any program on your computer can ask for access. Approve only sign-ins you just started. Then:
+  1. Enable this in your Publisher cockpit: **Settings → AI apps on this computer**. Any program on your computer can ask for access. Approve only sign-ins you just started. Then:
   1. Install the plugin. It adds the connection plus a Skill for publishing, editing, uploads and undo. Paste in your Claude Code CLI: `/plugin install jumper-publisher --marketplace JumperMCP/jumper-publisher`(paste your MCP URL when asked). Then:
   1. `/mcp` to sign in
 
@@ -95,18 +95,18 @@ The description above and the "daily use" video refer to chatgpt.com. Jumper Pub
   - Claude (via claude.ai): only sends text through its tools. For files, it asks your Publisher for a one-time upload link and sends the file there from its code sandbox or shell. The file never passes through the chat (preserving tokens). This needs **Settings → Capabilities → Code execution and file creation** switched _on_, **Allow network egress** _on_, and your Publisher's address under **Additional allowed domains** (your `publisher-….workers.dev` address). 
   - Claude Code CLI: needs nothing extra.
   - ChatGPT (chatgpt.com): attached ZIPs and files are fetched from ChatGPT's regional file hosts such as `sdmntpreastus.oaiusercontent.com`. Publisher approves all subdomains of `oaiusercontent.com` from 0.1.26 on. If you still see a "file host … has not been approved" error naming another host, report it. ChatGPT can also send site files as text, or use an upload link as with Claude: this needs a ChatGPT cloud environment whose network access is **unrestricted** or includes your `publisher-….workers.dev` address. A restricted environment cannot reach your Publisher. The upload-link route from ChatGPT is not yet verified.
-- **Access:** Each sign-in appears under **AI connections → Connected apps** with option to **Revoke**.
+- **Access:** Each sign-in appears under **Your AI apps → Manage** with the option to **Disconnect**.
 
 ### Codex
 
-1. Allow sign-ins from your computer under **AI connections → AI apps on this computer**. Codex signs in through `127.0.0.1` on your computer.
+1. Allow sign-ins from your computer under **Settings → AI apps on this computer**. Codex signs in through `127.0.0.1` on your computer.
 2. `codex mcp add publisher --url <your MCP URL>`
 3. `codex mcp login publisher`, then sign in with your Publisher owner password and _approve_.
 
 ### Cursor
 
 1. Add the plugin from `https://github.com/JumperMCP/jumper-publisher/tree/main/cursor`, choose **Add**, and set **PUBLISHER_URL** to your MCP URL.
-2. Desktop app only: allow sign-ins from your computer under **AI connections → AI apps on this computer**. Cursor on the web and Cloud Agents don't need this.
+2. Desktop app only: allow sign-ins from your computer under **Settings → AI apps on this computer**. Cursor on the web and Cloud Agents don't need this.
 3. **Authenticate** each environment the plugin lists (**Cloud** and **Local** sign in separately), then sign in with your Publisher owner password and _approve_. If Local later shows "fetch failed", choose **Reload** and authenticate again.
 
 ### Grok Bot
@@ -117,12 +117,12 @@ The description above and the "daily use" video refer to chatgpt.com. Jumper Pub
 
 ### Gemini web
 
-1. In Publisher, choose **Check for updates** and install 0.1.28 or later. Copy the **MCP server URL** under **AI connections**, including the final `/mcp`.
+1. In Publisher, choose **Check for updates** and install 0.1.28 or later. Copy the **Connection address** under **Your AI apps**, including the final `/mcp`.
 2. At [gemini.google.com](https://gemini.google.com/), open **Connectors → Custom**. Google also calls this [Connected Apps → Custom apps](https://support.google.com/gemini/answer/17209137). Paste the URL, leave the advanced OAuth fields blank and choose **Next**.
 3. Sign in on your own Publisher page. Check the callback shown on the consent page and choose **Allow project access** for the connection you just started.
 4. Back in Gemini, type `@`, select Publisher and ask it to list your projects. This checks the connection without publishing anything.
 
-If automatic registration fails, refresh Publisher and check **AI connections → Last refused sign-in**. Match the time to your attempt. Keep your password and Cloudflare token in Publisher.
+If automatic registration fails, refresh Publisher and check **Your AI apps → Show me where to paste it → Last refused sign-in**. Match the time to your attempt. Keep your password and Cloudflare token in Publisher.
 
 ### Antigravity
 
@@ -213,7 +213,7 @@ Also see our **[getonup VS Publisher](https://getonup-vs-jumper.anita-nyc-tattoo
 
 ## Verification
 
-Releases are signed and served from the installer domain ([release notes](docs/release-notes.md)). An independent tester on a separate Cloudflare account completed installation, owner setup, ChatGPT connection, publishing, and discovery plus editing from an unrelated smartphone session, and updated through several releases. Not yet measured: file and generated-image transfer from ChatGPT attachments, Cloudflare OAuth refresh (hence the API token in setup step 3), and free-plan CPU and memory under the maximum limits. Details: [acceptance ledger](docs/acceptance.md). To run your own installer: [operator runbook](docs/operator-setup.md).
+Releases are signed and served from the installer domain ([release notes](docs/release-notes.md)). An independent tester on a separate Cloudflare account completed installation, owner setup, ChatGPT connection, publishing, and discovery plus editing from an unrelated smartphone session, and updated through several releases. Not yet measured: file and generated-image transfer from ChatGPT attachments, automatic creation of the publishing key (hence setup step 3), and free-plan CPU and memory under the maximum limits. Details: [acceptance ledger](docs/acceptance.md). To run your own installer: [operator runbook](docs/operator-setup.md).
 
 ## Architecture
 
@@ -250,7 +250,7 @@ Static routing by default. `404.html` enables 404 behavior. SPA fallback must be
 
 Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
-- **Two separate authorizations.** Cloudflare authorization lets the Publisher deploy; Publisher OAuth lets ChatGPT reach projects. The [installer](src/installer/worker.ts) uses public-client PKCE S256, checks required scopes before provisioning, never asks for token-creation rights, and erases its temporary credential after handoff or a one-hour expiry. Publishing then uses an account-scoped API token the owner enters on their own Publisher; OAuth refresh handoff stays off until it is verified.
+- **Two separate authorizations.** Cloudflare authorization lets the Publisher deploy; Publisher OAuth lets ChatGPT reach projects. The [installer](src/installer/worker.ts) uses public-client PKCE S256, checks required scopes before provisioning, and erases its temporary credential when the installation completes or after one hour. Publishing then uses an account-scoped API token the owner enters on their own Publisher. The installer does not ask for token-creation rights unless `AUTOMATIC_KEY` is on; it is off until verified ([operator runbook](docs/operator-setup.md)).
 - **Owner access** ([security.ts](src/security.ts)): single-use setup token, salted PBKDF2, throttling, expiring `__Host-` cookies, exact-origin and CSRF checks on writes (sibling sites are same-site). Credentials are AES-GCM encrypted with a key in Worker secrets; refreshes are serialized, replacements stored before use, and an interrupted rotation asks you to reconnect. Recovery invalidates sessions and MCP grants. Encryption at rest won't help against malicious Publisher code or a compromised account.
 - **AI client access** ([oauth-policy.ts](src/oauth-policy.ts)). Hosted clients can register with or without a client secret. Publisher checks [Google's six relay routes](https://developers.google.com/connected-apps/mcp/oauth) for a single Gemini custom connector ID. Other hosted callbacks use exact built-in or configured URLs. Local sign-in is opt-in and requires a public client. Consent shows the self-reported name and actual callback. Publisher enforces registered redirect URIs, PKCE S256, token audience, scopes and the owner epoch. CIMD is off.
 - **Files** ([files.ts](src/files.ts)): operator-approved HTTPS hosts only (the list starts empty), redirects revalidated, deadlines and streaming byte limits. ZIPs: bounded expansion; traversal, symlinks, encryption, duplicate paths and build inputs rejected. Missing or expired references return an attach/export instruction, and binary assets leave via ZIP export rather than oversized tool output. Retrieved text is untrusted; MCP annotations guide the model but are no prompt-injection defense. Provider errors are sanitized; credentials and signed URLs are never logged.

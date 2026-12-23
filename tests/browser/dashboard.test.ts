@@ -2,131 +2,183 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import { dashboard } from "../../src/dashboard";
-import { page, form } from "../../src/ui";
+import { installationError, installationPage } from "../../src/installer/ui";
+import {
+  consentHelp,
+  consentPage,
+  ownerLogin,
+  ownerSetup,
+  setupHelp,
+} from "../../src/owner-ui";
+import type { Operation } from "../../src/types";
+import { form, page } from "../../src/ui";
 
-test("Publisher cockpit fits desktop, scrolls long lists, and preserves owner forms on mobile", async () => {
-  let posted = "";
-  const fixture: Parameters<typeof dashboard>[0] = {
+type Input = Parameters<typeof dashboard>[0];
+const now = Date.now();
+const operation = (over: Partial<Operation>): Operation => ({
+  id: "operation-" + Math.random(),
+  project: "project-1",
+  revision: "revision",
+  base: "revision",
+  kind: "publish",
+  state: "published",
+  attempts: 0,
+  created: now,
+  ...over,
+});
+function everyday(count: number): Input {
+  return {
     origin: "https://publisher-c047d890.example.workers.dev",
     account: "test-account",
     version: "0.1.10",
     csrf: "test-csrf",
     connected: true,
     projects: {
-      projects: Array.from({ length: 15 }, (_, i) => ({
+      projects: Array.from({ length: count }, (_, i) => ({
         id: `project-${i}`,
         name:
-          i === 0 ? "Dog tattoo: a lasting portrait" : "Publication " + (i + 1),
+          i === 1
+            ? "Dog tattoo: a lasting portrait of a very good boy"
+            : "Website " + (i + 1),
         hostname: "site-" + i,
         url: `https://site-${i}.example.workers.dev`,
         head: "revision",
-        live: "revision",
-        history: ["revision"],
-        created: Date.now(),
+        live: i === 2 ? null : "revision",
+        history: ["first", "revision"],
+        created: now,
         owned: true,
       })),
       next_cursor: null,
       retained_bytes: 8832,
       limit_bytes: 262144000,
     },
-    operations: Array.from({ length: 10 }, (_, i) => ({
-      id: "operation-" + i,
-      project: "project-" + i,
-      revision: "revision",
-      base: null,
-      kind: "publish" as const,
-      state: i === 0 ? ("activating" as const) : ("published" as const),
-      attempts: i === 0 ? 3 : 0,
-      created: 1791234000000,
-      error:
-        i === 0
-          ? {
-              code: "cloudflare_error",
-              message:
-                "Cloudflare rejected the request. PUT /workers/scripts/site-0 (HTTP 400; codes 10021).",
-            }
-          : undefined,
-    })),
-    clients: [
-      {
-        grant: "grant-1",
-        name: "ChatGPT",
-        callback: "https://chatgpt.com/connector_platform_oauth_redirect",
-        approved: 1791234000000,
-        lastUsed: 1791334000000,
-      },
-      {
-        grant: "grant-2",
-        name: "Claude Code",
-        callback: "http://localhost:53682/callback",
-        approved: 1791234000000,
-      },
+    operations: [
+      operation({ created: now - 1000 }),
+      operation({ project: "project-2", kind: "unpublish" }),
+      operation({ project: "gone", name: "Old page", kind: "delete" }),
+      operation({
+        project: "project-3",
+        state: "failed",
+        error: { code: "cloudflare_error", message: "Cloudflare said no." },
+      }),
+      ...Array.from({ length: 6 }, () => operation({ project: "project-4" })),
     ],
+    clients: ["ChatGPT", "Claude", "Claude Code"].map((name, i) => ({
+      grant: "grant-" + i,
+      name,
+      callback: i === 2 ? "http://localhost:53682/callback" : "https://x.test/",
+      approved: now,
+      lastUsed: i ? undefined : now,
+    })),
     localSignIn: true,
     localSignInForced: false,
-    receipt: {
-      publisher: "https://publisher-c047d890.example.workers.dev",
-      mcp: "https://publisher-c047d890.example.workers.dev/mcp",
-    },
+    receipt: { publisher: "https://publisher-c047d890.example.workers.dev" },
   };
+}
+const review = (version: string): Input["update"] => ({
+  id: "review",
+  state: "review",
+  from: "0.1.10",
+  created: now,
+  attempts: 0,
+  release: {
+    signature: "reviewed",
+    manifest: {
+      version,
+      commit: "a".repeat(40),
+      schema: 1,
+      migration_tag: "v1",
+      durable_object_class: "Publisher",
+      compatibility_date: "2026-09-01",
+      modules: [],
+      notes: "Release notes remain readable",
+    },
+  },
+});
+const install = {
+  csrf: "test-csrf",
+  worker: "publisher-c047d890",
+  subdomain: "example",
+  setup: "token",
+};
+const cockpit = (input: Input) =>
+  page("", dashboard(input), {
+    cockpit: true,
+    signOut: `<div class="signout">${form("/logout", "test-csrf", "<button>Sign out</button>")}</div>`,
+  });
+const failure =
+  "Cloudflare could not complete the storage step (HTTP 403; error 10000). Check required permissions, account verification, account limits and workers.dev activation, then resume.";
+let working = true;
+const screens: Record<string, () => Response> = {
+  "/": () => cockpit(everyday(8)),
+  "/full": () => cockpit(everyday(20)),
+  "/one": () => cockpit(everyday(1)),
+  "/empty": () =>
+    cockpit({
+      ...everyday(0),
+      connected: false,
+      operations: [],
+      clients: [],
+    }),
+  "/connect": () => cockpit({ ...everyday(3), clients: [] }),
+  "/current": () => cockpit({ ...everyday(8), update: review("0.1.10") }),
+  "/available": () => cockpit({ ...everyday(20), update: review("0.1.11") }),
+  "/setup": () =>
+    page("Choose your password.", ownerSetup("https://p.test", "t", false), {
+      aside: setupHelp,
+    }),
+  "/consent": () =>
+    page(
+      "Let ChatGPT in?",
+      consentPage("ChatGPT", "http://localhost:53682/callback", "h", "c"),
+      { aside: consentHelp },
+    ),
+  "/login": () => page("Welcome back.", ownerLogin("/", "Incorrect password.")),
+  "/install": () => installationPage({ ...install, step: "authorize" }),
+  "/install-account": () =>
+    installationPage({
+      ...install,
+      step: "account",
+      accounts: [{ id: "a", name: "Maria’s account" }],
+    }),
+  "/install-working": () => installationPage({ ...install, step: "storage" }),
+  "/install-paused": () =>
+    installationPage({ ...install, step: "storage", error: failure }),
+  "/install-done": () => installationPage({ ...install, step: "complete" }),
+  "/install-error": () => installationError(failure, 503, "test-csrf"),
+};
+const reviewDirectory = join(tmpdir(), "publisher-design-review");
+
+async function open(
+  run: (tab: Page, origin: string, posts: URLSearchParams[]) => Promise<void>,
+) {
+  const posts: URLSearchParams[] = [];
   const server = createServer(async (req, res) => {
     if (req.method === "POST") {
-      for await (const chunk of req) posted += chunk;
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      posts.push(new URLSearchParams(body + "&path=" + req.url));
       res.end("Saved");
       return;
     }
-    const empty = req.url === "/empty";
-    const reviewed = req.url === "/current" || req.url === "/available";
-    const input = { ...fixture };
-    if (reviewed)
-      input.update = {
-        id: "review",
-        state: "review",
-        from: fixture.version,
-        created: Date.now(),
-        attempts: 0,
-        release: {
-          signature: "reviewed",
-          manifest: {
-            version: req.url === "/current" ? fixture.version : "0.1.11",
-            commit: "a".repeat(40),
-            schema: 1,
-            migration_tag: "v1",
-            durable_object_class: "Publisher",
-            compatibility_date: "2026-09-01",
-            modules: [],
-            notes: "Release notes remain readable",
-          },
-        },
-      };
-    const body = dashboard(
-      empty
-        ? {
-            ...fixture,
-            connected: false,
-            projects: { ...fixture.projects, projects: [] },
-            operations: [],
-          }
-        : input,
-    );
-    const response = page(
-      "",
-      body,
-      200,
-      {},
-      undefined,
-      true,
-      form(
-        "/logout",
-        fixture.csrf,
-        "<button><strong>Sign out</strong></button>",
-      ),
-    );
+    if (req.url!.startsWith("/design/")) {
+      res.setHeader(
+        "Content-Type",
+        {
+          js: "application/javascript",
+          png: "image/png",
+          webp: "image/webp",
+        }[req.url!.split(".").at(-1)!]!,
+      );
+      res.end(await readFile("public" + req.url));
+      return;
+    }
+    const response = screens[req.url!]?.() ?? new Response("", { status: 404 });
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(await response.text());
   });
@@ -139,136 +191,186 @@ test("Publisher cockpit fits desktop, scrolls long lists, and preserves owner fo
     args: ["--no-sandbox"],
     ignoreDefaultArgs: ["--hide-scrollbars"],
   });
-  const tab = await browser.newPage();
-  const errors: string[] = [];
-  tab.on("pageerror", (error) => errors.push(error.message));
-  tab.on("console", (msg) => {
-    if (msg.type() === "error") errors.push(msg.text());
-  });
   try {
-    const reviewDirectory = join(tmpdir(), "publisher-design-review");
-    await mkdir(reviewDirectory, { recursive: true });
-    for (const theme of ["light", "dark"] as const) {
-      await tab.emulateMedia({ colorScheme: theme });
-      for (const viewport of [
-        { width: 1440, height: 900 },
-        { width: 1366, height: 768 },
-        { width: 1024, height: 768 },
+    const tab = await browser.newPage();
+    const errors: string[] = [];
+    tab.on("pageerror", (error) => errors.push(error.message));
+    tab.on("console", (msg) => {
+      // A deliberate 503 page is reported as a failed resource.
+      if (msg.type() === "error" && !msg.text().includes("503"))
+        errors.push(msg.text());
+    });
+    await run(tab, `http://127.0.0.1:${address.port}`, posts);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    server.close();
+    await once(server, "close");
+  }
+}
+
+test("every page fits one desktop screen without any scrolling, and phones never scroll sideways", async () => {
+  await mkdir(reviewDirectory, { recursive: true });
+  await open(async (tab, origin) => {
+    const problems: string[] = [];
+    for (const path of Object.keys(screens)) {
+      await tab.goto(origin + path);
+      for (const [width, height] of [
+        [1920, 950],
+        [1440, 780],
+        [1366, 650],
+        [1280, 640],
+        [390, 844],
       ]) {
-        await tab.setViewportSize(viewport);
-        await tab.goto(`http://127.0.0.1:${address.port}/`);
-        await tab.evaluate(() => document.fonts.ready);
-        const bounds = await tab.evaluate(() => ({
-          height: document.documentElement.scrollHeight,
-          width: document.documentElement.scrollWidth,
-        }));
-        assert.ok(
-          bounds.height <= viewport.height + 1,
-          JSON.stringify({ viewport, bounds }),
-        );
-        assert.ok(bounds.width <= viewport.width);
-        const scroll = tab.getByRole("region", {
-          name: "Projects",
-          exact: true,
+        await tab.setViewportSize({ width, height });
+        const seen = await tab.evaluate(() => {
+          const root = document.documentElement;
+          // Content cut off or pushed out of its tile counts as not fitting either.
+          const cut = [...document.querySelectorAll<HTMLElement>(".tile")]
+            .filter(
+              (el) =>
+                el.scrollHeight > el.clientHeight + 1 ||
+                el.scrollWidth > el.clientWidth + 1,
+            )
+            .map(
+              (el) =>
+                el.getAttribute("aria-label") ?? el.innerText.slice(0, 20),
+            );
+          return {
+            height: root.scrollHeight,
+            width: root.scrollWidth - root.clientWidth,
+            cut,
+            broken: [...document.images].filter((i) => !i.naturalWidth).length,
+          };
         });
-        assert.ok(
-          await scroll.evaluate((el) => el.scrollHeight > el.clientHeight),
-        );
-        assert.ok(
-          await tab
-            .locator(".cloudflare-badge")
-            .evaluate((el) => (el as HTMLImageElement).naturalWidth > 0),
-        );
-        if (viewport.width === 1366)
+        if (
+          seen.width > 0 ||
+          seen.broken ||
+          (width > 900 && (seen.height > height || seen.cut.length))
+        )
+          problems.push(`${path} ${width}x${height} ${JSON.stringify(seen)}`);
+        if (width === 1440 || width === 390)
           await tab.screenshot({
-            path: join(reviewDirectory, `cockpit-${theme}.png`),
+            path: join(
+              reviewDirectory,
+              `${path.slice(1) || "everyday"}-${width}.png`,
+            ),
             fullPage: true,
           });
       }
     }
-    await tab.emulateMedia({ colorScheme: "light" });
-    await tab.setViewportSize({ width: 390, height: 844 });
-    await tab.reload();
-    assert.ok(
-      await tab.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
+    assert.deepEqual(problems, []);
+  });
+});
+
+test("dialogs open without a script and carry the owner's forms", async () => {
+  await open(async (tab, origin, posts) => {
+    await tab.setViewportSize({ width: 1280, height: 640 });
+    await tab.goto(origin);
+    const dialog = tab.locator("#site-project-1");
+    const manage = () =>
+      tab.getByRole("button", { name: /^Manage Dog tattoo/ }).click();
+    await manage();
+    assert.ok(await dialog.isVisible());
+    await tab.keyboard.press("Escape");
+    assert.ok(!(await dialog.isVisible()));
+    await manage();
+    await dialog.getByText("Delete for good…").click();
+    const word = dialog.getByLabel("Type delete to confirm");
+    await word.fill("project-1");
+    await dialog.getByRole("button", { name: "Delete for good" }).click();
+    assert.equal(posts.length, 0, "anything but the word is stopped");
+    await word.fill("Delete");
+    await dialog.getByRole("button", { name: "Delete for good" }).click();
+    await tab.waitForURL(origin + "/delete");
+    await tab.goto(origin);
+    await manage();
+    await dialog.getByRole("button", { name: /^Undo the last change/ }).click();
+    await tab.waitForURL(origin + "/undo");
+    await tab.goto(origin);
+    await tab.getByRole("button", { name: "Manage Website 3" }).click();
+    await tab.getByRole("button", { name: "Put back online" }).click();
+    await tab.waitForURL(origin + "/republish");
+    assert.deepEqual(
+      posts.map((p) => [p.get("path"), p.get("project"), p.get("base")]),
+      [
+        ["/delete", "project-1", "revision"],
+        ["/undo", "project-1", "revision"],
+        ["/republish", "project-2", "revision"],
+      ],
     );
-    await tab.screenshot({
-      path: join(reviewDirectory, "cockpit-mobile.png"),
-      fullPage: true,
-    });
+    assert.ok(posts.every((p) => p.get("csrf") === "test-csrf"));
+
+    await tab.goto(origin + "/empty");
+    assert.ok(await tab.getByText("Your first website").isVisible());
+    await tab.getByRole("button", { name: "Show me how" }).click();
+    assert.ok(
+      await tab.getByRole("textbox", { name: "Publishing key" }).isVisible(),
+    );
+    const keyForm = new URL(
+      (await tab
+        .getByRole("link", { name: "Open the form at Cloudflare" })
+        .getAttribute("href"))!,
+    );
+    assert.equal(keyForm.searchParams.get("accountId"), "test-account");
+    assert.deepEqual(
+      JSON.parse(keyForm.searchParams.get("permissionGroupKeys")!),
+      [{ key: "workers_scripts", type: "edit" }],
+    );
+
+    const update = () =>
+      tab.getByRole("button", { name: "Update Publisher" }).count();
+    await tab.goto(origin + "/current");
+    assert.equal(await update(), 0);
+    assert.ok(
+      await tab
+        .getByText("You already have this version installed.")
+        .isVisible(),
+    );
+    await tab.goto(origin + "/available");
+    assert.equal(await update(), 1);
+    await tab.getByRole("button", { name: "What’s new?" }).click();
+    assert.ok(await tab.getByText("Release notes remain readable").isVisible());
+  });
+});
+
+test("copy, local times and live progress", async () => {
+  await open(async (tab, origin) => {
+    await tab.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    screens["/"] = () =>
+      cockpit({
+        ...everyday(working ? 2 : 3),
+        operations: working
+          ? [operation({ state: "uploading", base: null })]
+          : [operation({ base: null })],
+      });
+    await tab.goto(origin);
     await tab
-      .locator(".project-row")
-      .first()
-      .getByText("Manage", { exact: true })
+      .getByLabel("Your AI apps")
+      .getByRole("button", { name: "Copy the connection address" })
       .click();
-    const deleteDetails = tab
-      .locator(".project-row")
-      .first()
-      .getByText("Delete permanently", { exact: true });
-    await deleteDetails.click();
-    const deleteForm = tab.locator('form[action="/delete"]').first();
     assert.equal(
-      await deleteForm.locator("input[name=csrf]").inputValue(),
-      "test-csrf",
+      await tab.evaluate(() => navigator.clipboard.readText()),
+      "https://publisher-c047d890.example.workers.dev/mcp",
     );
-    assert.equal(
-      await deleteForm.locator("input[name=project]").inputValue(),
-      "project-0",
-    );
-    await deleteForm.locator("input[name=confirmation]").fill("project-0");
-    await deleteForm.getByRole("button").click();
-    assert.equal(new URLSearchParams(posted).get("confirmation"), "project-0");
-    await tab.goto(`http://127.0.0.1:${address.port}/empty`);
-    assert.ok(
-      await tab.getByText("Your first site starts in a chat.").isVisible(),
-    );
-    assert.ok(
-      await tab.getByLabel("Cloudflare API token", { exact: true }).isVisible(),
-    );
-    await tab.goto(`http://127.0.0.1:${address.port}/current`);
-    assert.equal(await tab.locator("h1").count(), 0);
-    assert.equal(await tab.locator("header nav").count(), 0);
-    assert.equal(
+    assert.match(
       await tab
-        .getByRole("button", { name: "Update Publisher", exact: true })
-        .count(),
-      0,
+        .getByLabel("Recent activity")
+        .locator("time")
+        .first()
+        .innerText(),
+      /^Today, \d\d:\d\d$/,
     );
-    assert.equal(
-      await tab.getByText("Release notes remain readable").count(),
-      1,
-    );
-    assert.equal(
-      await tab.getByText("You already have this version installed.").count(),
-      1,
-    );
-    assert.equal(
-      await tab
-        .locator("footer")
-        .getByRole("button", { name: "Sign out" })
-        .count(),
-      1,
-    );
-    assert.equal(
-      await tab
-        .getByRole("link", { name: "jumpermcp.dev", exact: true })
-        .getAttribute("href"),
-      "https://publisher.jumpermcp.dev/",
-    );
-    await tab.goto(`http://127.0.0.1:${address.port}/available`);
-    assert.equal(
-      await tab
-        .getByRole("button", { name: "Update Publisher", exact: true })
-        .count(),
-      1,
-    );
-    assert.deepEqual(errors, []);
-  } finally {
-    await browser.close();
-    await new Promise<void>((resolve, reject) =>
-      server.close((e) => (e ? reject(e) : resolve())),
-    );
-  }
+    assert.ok(await tab.getByText("Is going online…").isVisible());
+    // An open dialog is left alone; the page catches up once it is closed.
+    await tab.getByRole("button", { name: "Manage Website 1" }).click();
+    working = false;
+    await tab.waitForTimeout(3500);
+    assert.ok(await tab.locator("#site-project-0").isVisible());
+    await tab.keyboard.press("Escape");
+    await tab
+      .getByRole("button", { name: "Manage Website 3" })
+      .waitFor({ timeout: 8000 });
+    assert.equal(await tab.locator("[data-busy]").count(), 0);
+  });
 });

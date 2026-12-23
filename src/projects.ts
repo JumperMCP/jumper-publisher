@@ -580,10 +580,11 @@ export class Projects {
     this.store.put("revision:" + copy.id, copy);
     return this.result(this.publish(copy.id, base));
   }
-  remove(
+  // Queues a change to a published website that creates no new version.
+  request(
     id: string,
     base: string | null,
-    kind: "unpublish" | "delete",
+    kind: "unpublish" | "republish" | "delete",
     confirmation?: string,
   ) {
     const p = this.project(id);
@@ -600,9 +601,16 @@ export class Projects {
       "Another operation is running.",
       409,
     );
+    requireThat(
+      kind !== "republish" || (p.head && p.owned && !p.live),
+      "not_offline",
+      "Only a website that was taken offline can be put back online.",
+      409,
+    );
     const op: Operation = {
       id: crypto.randomUUID(),
       project: p.id,
+      name: p.name,
       base,
       revision: p.head ?? "",
       kind,

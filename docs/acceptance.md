@@ -29,7 +29,7 @@ Use the operator's account first for iteration. Then use a separate free account
 
 Interrupt provisioning after each resource creation and after the Publisher upload. Resume and verify no duplicate namespaces or unrelated resource overwrites. Lose the handoff response and retry. Let an abandoned installation expire and confirm credentials are erased. Test an incomplete grant before provisioning. Confirm account verification/subdomain activation instructions resume correctly.
 
-Test independent refresh at the installed Publisher; observe token expiry and rotation, lose a refresh response/write, revoke access, and simulate expired credentials after idle use. Keep `REFRESH_HANDOFF_VERIFIED=false` until this passes. If it cannot pass, use the visible API-token fallback. Stop the installer and confirm existing sites and ordinary publishing still work.
+Test the automatic key (`AUTOMATIC_KEY`, see the operator runbook): the key appears in the account with only Workers Scripts access, the Publisher shows it as connected, publishing works, and a declined or unavailable permission still completes with the manual key. Keep it `false` until this passes. Stop the installer and confirm existing sites and ordinary publishing still work.
 
 ## Experiment 2: actual ChatGPT
 
