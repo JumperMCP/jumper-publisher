@@ -50,7 +50,7 @@ Exact values for the creation form:
 | Token authentication method | **None** (`none`, public client) |
 | Client URL | `https://chatgpt-to-public.jumpermcp.dev/` |
 | Redirect URL | `https://chatgpt-to-public.jumpermcp.dev/callback` |
-| Logo | Upload [the first logo](../assets/publisher-oauth-logo.png) or [the ComfyUI variant](../assets/publisher-oauth-logo-v2-comfy.png) |
+| Logo | Upload [the app icon](../assets/logo/publisher-icon-1024.png) |
 
 The Client URL is optional for initial creation but required for public visibility. Configure the intended installer URL now; deploy it and complete domain verification before public promotion. This client belongs to the operator account; the separate tester later authorizes it in their own account. The user reported that their free ChatGPT account shows **Create plugin**, without the documented custom-MCP option. Treat that as an observed UI difference, not proof of remote-MCP eligibility; continue the Cloudflare-only experiment independently.
 

@@ -17,6 +17,7 @@ The installer and the control panel share one design, in [src/style.ts](../src/s
 - **Take offline** and **Put back online** switch the website's public address off and on. Neither creates a version.
 - The picture in the installer is `publisher-dandelion.webp`, made from `marketing/publisher-dandelion.svg`. It has no text and shows a neighborhood, not a planet.
 - Website addresses in the control panel are classic link blue.
+- The logo is a website with a dandelion in it. `assets/logo/` holds it in color, for dark backgrounds, in black, in white and as an app icon. `publisher-mark.webp` is the color version at 128 pixels.
 - The badge and mark in `src/owner-assets.ts` are base64 copies of `assets/cloudflare-badge.png` and `public/design/publisher-mark.webp`.
 
 `tests/browser/dashboard.test.ts` checks every page and installer step at four desktop sizes and one phone size, and writes screenshots to the temporary folder `publisher-design-review`.
