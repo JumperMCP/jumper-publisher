@@ -49,7 +49,7 @@ function hero(state: InstallationView): [string, string] {
   if (state.step === "authorize")
     return [
       "Put your chat creations online",
-      `<h1 class="big">Made in chat.<br>Shared with the world.</h1><p class="lead">Publisher takes the pages you make with Claude, ChatGPT and other AI apps and puts them online, in a Cloudflare account that belongs to you.</p><div class="hero-action">${form("/start", state.csrf, `<button class="button main">Install on my Cloudflare ${arrow}</button>`)}<p class="small muted">Cloudflare opens next and asks you to sign in.<br>Nothing you made goes online in this step.</p></div>`,
+      `<h1 class="big">“You: Make this a website and publish it.”</h1><p class="lead">Publisher takes the pages you make with Claude, ChatGPT and other AI apps and puts them online, in a Cloudflare account that belongs to you.</p><div class="hero-action">${form("/start", state.csrf, `<button class="button main">Install on my Cloudflare ${arrow}</button>`)}<p class="small muted">Cloudflare opens next and asks you to sign in.<br>Nothing you made goes online in this step.</p></div>`,
     ];
   if (state.step === "account")
     return [
