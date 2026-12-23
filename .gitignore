@@ -1,8 +1,9 @@
 #user
 id_ed25519*
 README_tmp.md
-tmp/*
+tmp/
 linkedin-qmllc.html
+.DS_Store
 
 node_modules/
 dist/
