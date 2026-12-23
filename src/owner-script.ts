@@ -29,7 +29,9 @@ export const ownerScript = `(() => {
     loading = true;
     try {
       const response = await fetch("/", { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000) });
-      const next = new DOMParser().parseFromString(await response.text(), "text/html").querySelector("main");
+      const html = await response.text();
+      // From <main> on: some browsers report the head's styles, which carry another nonce, as blocked.
+      const next = new DOMParser().parseFromString(html.slice(html.indexOf("<main")), "text/html").querySelector("main");
       // Never replace the page under an open dialog or a field in use.
       if (response.ok && next && !document.querySelector(":popover-open, input:focus")) {
         const focused = document.activeElement?.getAttribute("popovertarget");

@@ -10,8 +10,10 @@
         redirect: "error",
         signal: AbortSignal.timeout(10000),
       });
+      const html = await response.text();
+      // Without the styles: they carry another nonce, which some browsers report as blocked.
       const next = new DOMParser().parseFromString(
-        await response.text(),
+        html.replace(/<style[^]*?<\/style>/, ""),
         "text/html",
       );
       const content = next.querySelector("main");
