@@ -57,6 +57,30 @@ function everyday(count: number): Input {
       retained_bytes: 8832,
       limit_bytes: 262144000,
     },
+    versions: () => [
+      {
+        number: 23,
+        from: 22,
+        created: now,
+        files: { added: ["photo.png"], edited: ["index.html"], removed: [] },
+      },
+      {
+        number: 22,
+        from: 21,
+        restored: 20,
+        created: now - 60000,
+        files: {
+          added: [],
+          edited: ["index.html", "a.html", "<b>.html", "d.html", "e.html"],
+          removed: [],
+        },
+      },
+      ...Array.from({ length: 18 }, (_, i) => ({
+        number: 21 - i,
+        from: 20 - i,
+        created: now - 120000,
+      })),
+    ],
     operations: [
       operation({ created: now - 1000 }),
       operation({ project: "project-2", kind: "unpublish" }),
@@ -275,6 +299,21 @@ test("dialogs open without a script and carry the owner's forms", async () => {
     await tab.keyboard.press("Escape");
     assert.ok(!(await dialog.isVisible()));
     await manage();
+    assert.match(
+      await dialog.innerText(),
+      /Version 23 \(current\), changed from version 22\s+Edited: index\.html\. Added: photo\.png\./,
+    );
+    const fits = () =>
+      dialog.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
+    assert.ok(await fits(), "the window shows everything without scrolling");
+    await tab.screenshot({ path: join(reviewDirectory, "manage.png") });
+    await dialog.getByText("Earlier versions (19)").click();
+    assert.match(
+      await dialog.innerText(),
+      /Brought back version 20\. Edited: index\.html, a\.html, <b>\.html and 2 more\./,
+    );
+    await tab.screenshot({ path: join(reviewDirectory, "manage-all.png") });
+    await dialog.getByText("Earlier versions (19)").click();
     await dialog.getByText("Delete for good…").click();
     const word = dialog.getByLabel("Type delete to confirm");
     await word.fill("project-1");

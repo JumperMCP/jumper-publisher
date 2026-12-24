@@ -566,6 +566,7 @@ export class Publisher extends DurableObject<Env> {
           version: this.env.RELEASE_VERSION,
           csrf: session.csrf,
           projects,
+          versions: (p) => this.projects.versions(p),
           operations,
           connected: health.state === "connected",
           update,

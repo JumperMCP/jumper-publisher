@@ -257,7 +257,7 @@ Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 ## Data integrity
 
-MCP and the owner UI share one [project layer](src/projects.ts). [Storage](src/store.ts) keeps immutable SHA-256-addressed 512 KiB chunks; a revision captures files and serving settings together, and capacity is checked inside the transaction. Patches apply only if every old string matches exactly once. Candidate revisions stay private until published, and a combined stage-and-publish call is deduplicated by a payload-bound request key. [Publication](src/cloudflare.ts) is serialized per project, rechecks its base revision, uploads all assets before activating, records version and deployment IDs, resumes via Durable Object alarms (closing the chat doesn't cancel it), and reconciles lost activation responses rather than reporting false failures. Cleanup never touches the live publication, retained history, or active operations. Confirmed deletion removes the installation-owned deployment and its stored files. Export links are five-minute bearer links: anyone holding one can download until it expires.
+MCP and the owner UI share one [project layer](src/projects.ts). [Storage](src/store.ts) keeps immutable SHA-256-addressed 512 KiB chunks; a revision captures files and serving settings together, and capacity is checked inside the transaction. Patches apply only if every old string matches exactly once. A whole-file replacement that could be an old copy stays private with a warning until the sender returns the receipt from reading the current file, or acknowledges the warning. Candidate revisions stay private until published, and a combined stage-and-publish call is deduplicated by a payload-bound request key. [Publication](src/cloudflare.ts) is serialized per project, rechecks its base revision, uploads all assets before activating, records version and deployment IDs, resumes via Durable Object alarms (closing the chat doesn't cancel it), and reconciles lost activation responses rather than reporting false failures. Cleanup never touches the live publication, retained history, or active operations. Confirmed deletion removes the installation-owned deployment and its stored files. Export links are five-minute bearer links: anyone holding one can download until it expires.
 
 ## Updates and supply chain
 
@@ -266,6 +266,7 @@ MCP and the owner UI share one [project layer](src/projects.ts). [Storage](src/s
 ## Operation states worth knowing
 
 - **Conflict:** the project moved on; read the latest revision and stage the change against it.
+- **Old copy warning:** the file has changed before and the sender didn't show it read the current one; read it, then redo the edit or stage the candidate again with the `read_receipt`.
 - **Rewrite warning:** read the candidate and clarify intent before acknowledging. Bytes are never silently repaired.
 - **Authorization or rotation failure:** reconnect Cloudflare in the owner UI, keeping the original encryption key.
 - **Activated, awaiting reachability:** the deployment is live on Cloudflare's side; retry the address later.

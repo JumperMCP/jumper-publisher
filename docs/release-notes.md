@@ -1,3 +1,10 @@
+# 0.1.30 — See what changed, and protection from old copies
+
+- **Versions.** Manage now shows which version each change started from, which files were edited, added or removed, and when.
+- **Protection from old copies.** If an AI app replaces a file that has changed before without showing that it read the current one, the change stays private with a warning. This also covers ZIPs of an outdated folder.
+
+Existing connections, websites and settings stay in place. If your AI app keeps getting this warning, refresh or reconnect Publisher in that app so it loads the updated tools.
+
 # 0.1.29 — New design, undo and put back online
 
 - **New design.** Everything is visible on one screen, in plainer words. Details open in a window on top.

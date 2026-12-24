@@ -21,6 +21,16 @@ import {
   type Store,
 } from "./types";
 
+export interface Version {
+  number: number;
+  /** The version this one started from; null for the first. */
+  from: number | null;
+  restored?: number;
+  created: number;
+  /** Unset when the version it started from is no longer kept. */
+  files?: { added: string[]; edited: string[]; removed: string[] };
+}
+
 export class Projects {
   constructor(
     readonly store: Store,
@@ -64,6 +74,77 @@ export class Projects {
       "The project changed. Retrieve fresh state before editing.",
       409,
     );
+  }
+  count(project: Project) {
+    return project.count ?? project.history.length;
+  }
+  // Newest first. A publish must start from the current version, so each version
+  // started from the one before it.
+  versions(project: Project): Version[] {
+    const oldest = this.count(project) - project.history.length + 1;
+    const kept = project.history.map((id) => this.revision(id, project.id));
+    return kept
+      .map((revision, i): Version => {
+        const number = oldest + i;
+        const before = i ? kept[i - 1].files : number === 1 ? {} : undefined;
+        const after = revision.files;
+        return {
+          number,
+          from: number === 1 ? null : number - 1,
+          restored: revision.restored,
+          created:
+            this.store.get<Operation>("operation:" + revision.id)?.created ??
+            revision.created,
+          files: before && {
+            added: Object.keys(after).filter((path) => !before[path]),
+            edited: Object.keys(after).filter(
+              (path) => before[path] && before[path].hash !== after[path].hash,
+            ),
+            removed: Object.keys(before).filter((path) => !after[path]),
+          },
+        };
+      })
+      .reverse();
+  }
+  // Only reading a file returns its receipt, so sending it back shows that the
+  // sender saw this content and not just the current revision ID.
+  async receipt(project: string, path: string, hash: string) {
+    const digest = await sha256(
+      encoder.encode(canonical({ project, path, hash })),
+    );
+    return digest.slice(0, 16);
+  }
+  // Whether these replacements could undo newer work: only a file that has had
+  // other content before can be sent as an old copy.
+  private async unread(
+    project: Project,
+    paths: Iterable<string>,
+    files: Record<string, FileEntry>,
+    receipts: string[],
+  ) {
+    if (!project.head) return [];
+    const current = this.revision(project.head, project.id).files;
+    const kept = project.history.map((id) => this.revision(id, project.id));
+    const result: string[] = [];
+    for (const path of paths) {
+      const now = current[path],
+        next = files[path];
+      if (!next || next.hash === now?.hash) continue;
+      const old = kept
+        .map((revision) => revision.files[path]?.hash)
+        .filter((hash) => hash && hash !== now?.hash);
+      const suspect =
+        now && isText(now.type) ? old.length > 0 : old.includes(next.hash);
+      if (
+        suspect &&
+        !(
+          now &&
+          receipts.includes(await this.receipt(project.id, path, now.hash))
+        )
+      )
+        result.push(path);
+    }
+    return result;
   }
   bytes(file: FileEntry): Uint8Array {
     const out = new Uint8Array(file.size);
@@ -228,6 +309,7 @@ export class Projects {
       );
       set(path, encoder.encode(text));
     }
+    const replaced = [...changed.keys()];
     const deletes = new Set((input.deletes ?? []).map(safePath));
     for (const path of deletes) {
       requireThat(
@@ -299,6 +381,21 @@ export class Projects {
       }
       files[path] = { hash, size: bytes.length, type };
     }
+    const unread = await this.unread(
+      project,
+      new Set([
+        ...(input.candidate ? (parent?.unread ?? []) : []),
+        ...replaced,
+      ]),
+      files,
+      input.read_receipts ?? [],
+    );
+    warnings.push(
+      ...unread.map(
+        (path) =>
+          `${path}: this may be an old copy that overwrites newer work. Read the current file with read_files. If newer work would be lost, redo the edit on the current file. If not, stage this candidate again with the read_receipt. If the file was removed or is not text, ask the user first.`,
+      ),
+    );
     requireThat(
       files["index.html"],
       "missing_entry",
@@ -325,6 +422,7 @@ export class Projects {
       settings,
       created: this.now(),
       warnings,
+      unread,
       changes: {
         added: Object.keys(files).filter((path) => !parent?.files[path]),
         modified: Object.keys(files).filter(
@@ -492,6 +590,18 @@ export class Projects {
           : null,
     };
   }
+  async readFile(...args: Parameters<Projects["read"]>) {
+    const result = this.read(...args);
+    if (result.next_offset !== null) return result;
+    const p = this.project(args[0]);
+    const { hash } = this.revision(result.revision, p.id).files[
+      safePath(result.path)
+    ];
+    return {
+      ...result,
+      read_receipt: await this.receipt(p.id, safePath(result.path), hash),
+    };
+  }
   read(
     id: string,
     revisionId: string | undefined,
@@ -570,12 +680,15 @@ export class Projects {
     const p = this.project(id);
     this.base(p, base);
     const original = this.revision(target ?? p.history.at(-2) ?? "", p.id);
+    const at = p.history.indexOf(original.id);
     const copy: Revision = {
       ...original,
       id: crypto.randomUUID(),
       base,
       created: this.now(),
       warnings: [],
+      unread: [],
+      restored: at < 0 ? undefined : this.count(p) - p.history.length + 1 + at,
     };
     this.store.put("revision:" + copy.id, copy);
     return this.result(this.publish(copy.id, base));
