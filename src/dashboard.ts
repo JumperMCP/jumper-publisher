@@ -1,5 +1,5 @@
-import type { Projects } from "./projects";
-import type { Operation } from "./types";
+import type { Projects, Version } from "./projects";
+import type { Operation, Project } from "./types";
 import type { Update } from "./updates";
 import { LIMITS, MiB } from "./types";
 import { loopbackCallback } from "./oauth-policy";
@@ -47,8 +47,32 @@ function happened(op: Operation) {
   return settled(op) ? done : doing;
 }
 
+const names = (paths: string[]) =>
+  paths
+    .slice(0, 3)
+    .map((path) => `<span class="file">${e(path)}</span>`)
+    .join(", ") + (paths.length > 3 ? ` and ${paths.length - 3} more` : "");
+function versionRow(v: Version, current: boolean) {
+  const files = v.files && [
+    v.files.edited.length ? `Edited: ${names(v.files.edited)}.` : "",
+    v.files.added.length ? `Added: ${names(v.files.added)}.` : "",
+    v.files.removed.length ? `Removed: ${names(v.files.removed)}.` : "",
+  ];
+  const what = files
+    ? files.filter(Boolean).join(" ") || "Same files as before."
+    : "The version before it is no longer kept.";
+  const origin =
+    v.from === null ? "the first one" : `changed from version ${v.from}`;
+  return `<li class="row"><div><strong>Version ${v.number}${current ? " (current)" : ""}</strong>, ${origin}<small>${v.restored ? `Brought back version ${v.restored}. ` : ""}${what}</small></div>${time(v.created)}</li>`;
+}
+function versionList([current, ...earlier]: Version[]) {
+  if (!current) return "";
+  return `<ul class="lines">${versionRow(current, true)}</ul>${earlier.length ? `<details class="small"><summary>Earlier versions (${earlier.length})</summary><ul class="lines">${earlier.map((v) => versionRow(v, false)).join("")}</ul></details>` : ""}`;
+}
+
 function siteDialog(
   p: Listed,
+  versions: Version[],
   csrf: string,
   working: Operation | undefined,
   sites: number,
@@ -104,7 +128,7 @@ function siteDialog(
     `<p>${p.live ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer">${e(host)}</a>` : `${e(host)} <span class="muted">is offline</span>`}</p>${
       working && working.state !== "published"
         ? `<p class="warning" role="status">${e(p.name)} ${happened(working)}. You can change it again in a moment.</p>`
-        : `<ul class="lines">${actions}</ul><details class="danger"><summary>Delete for good…</summary><p>Removes “${e(p.name)}” and all its versions. This cannot be undone.${sites > 1 ? " Your other websites stay." : ""}</p>${form("/delete", csrf, hidden("project", p.id) + hidden("base", p.head) + `<div class="stack"><label for="sure-${e(p.id)}">Type delete to confirm</label><div class="inline"><input id="sure-${e(p.id)}" class="field" name="confirmation" required autocomplete="off" autocapitalize="off" pattern="\\s*[Dd][Ee][Ll][Ee][Tt][Ee]\\s*" title="Type the word delete"><button class="button">Delete for good</button></div></div>`)}</details>`
+        : `${versionList(versions)}<ul class="lines">${actions}</ul><details class="danger"><summary>Delete for good…</summary><p>Removes “${e(p.name)}” and all its versions. This cannot be undone.${sites > 1 ? " Your other websites stay." : ""}</p>${form("/delete", csrf, hidden("project", p.id) + hidden("base", p.head) + `<div class="stack"><label for="sure-${e(p.id)}">Type delete to confirm</label><div class="inline"><input id="sure-${e(p.id)}" class="field" name="confirmation" required autocomplete="off" autocapitalize="off" pattern="\\s*[Dd][Ee][Ll][Ee][Tt][Ee]\\s*" title="Type the word delete"><button class="button">Delete for good</button></div></div>`)}</details>`
     }`,
   );
 }
@@ -124,6 +148,7 @@ export function dashboard(input: {
   version: string;
   csrf: string;
   projects: ReturnType<Projects["list"]>;
+  versions: (project: Project) => Version[];
   operations: Operation[];
   connected: boolean;
   update?: Update;
@@ -276,7 +301,9 @@ export function dashboard(input: {
   const noticeTile = `<section class="tile span-3 notice ${notice.now ? "now" : ""}" aria-label="${e(notice.top)}"><div class="tile-head"><h2>${e(notice.top)}</h2><span class="index">05</span></div><div><strong>${e(notice.big)}</strong><p class="small">${e(notice.text)}</p></div><div class="stack">${notice.action}</div></section>`;
 
   const dialogs = [
-    ...sites.map((p) => siteDialog(p, csrf, working.get(p.id), sites.length)),
+    ...sites.map((p) =>
+      siteDialog(p, input.versions(p), csrf, working.get(p.id), sites.length),
+    ),
     dialog(
       "key",
       connected ? "Replace your publishing key" : "Add your publishing key",

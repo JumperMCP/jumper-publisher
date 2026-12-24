@@ -370,10 +370,19 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
         path: "index.html",
       },
     });
-    assert.equal(
-      JSON.parse(read.result.content[0].text).text,
-      "<h1>hello</h1>",
-    );
+    const file = JSON.parse(read.result.content[0].text);
+    assert.equal(file.text, "<h1>hello</h1>");
+    assert.match(file.read_receipt, /^[0-9a-f]{16}$/);
+    const restaged = await mcp("tools/call", {
+      name: "stage_project",
+      arguments: {
+        project: candidate.project,
+        candidate: candidate.id,
+        base_revision: null,
+        read_receipts: [file.read_receipt],
+      },
+    });
+    assert.equal(restaged.result.isError, undefined);
     const exported = await mcp("tools/call", {
       name: "export_project",
       arguments: { project: candidate.project, revision: candidate.id },
