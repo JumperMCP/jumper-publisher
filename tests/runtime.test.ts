@@ -72,6 +72,19 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
     ) => mf.dispatchFetch(origin + path, { ...init, redirect: "manual" });
     let r = await call("/");
     assert.equal(r.status, 303);
+    r = await call("/favicon.ico");
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("content-type"), "image/x-icon");
+    assert.deepEqual(
+      [...new Uint8Array(await r.arrayBuffer()).slice(0, 4)],
+      [0, 0, 1, 0],
+    );
+    r = await call("/icon.png", { method: "HEAD" });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("content-type"), "image/png");
+    r = await call("/favicon.ico", { method: "POST" });
+    assert.notEqual(r.status, 200);
+    await r.arrayBuffer();
     r = await call("/mcp", {
       method: "POST",
       headers: {
@@ -318,6 +331,14 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
       assert.equal(response.status, 200);
       return response.json() as Promise<any>;
     }
+    const init = await mcp("initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "test", version: "1" },
+    });
+    assert.equal(init.result.serverInfo.name, "jumper-publisher");
+    assert.equal(init.result.serverInfo.title, "Jumper Publisher");
+    assert.equal(init.result.serverInfo.icons[0].src, origin + "/icon.png");
     const tools = await mcp("tools/list");
     assert.equal(tools.result.tools.length, 12);
     r = await call("/mcp", {

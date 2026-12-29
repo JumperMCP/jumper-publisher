@@ -51,19 +51,29 @@ const bumped = wrangler.replace(
 if (bumped === wrangler)
   throw new Error("RELEASE_VERSION not found in wrangler.jsonc.");
 await writeFile("wrangler.jsonc", bumped);
+// The MCP Registry entry advertises the Publisher release it describes.
+const registry = JSON.parse(await readFile("server.json", "utf8"));
+registry.version = version;
+await writeFile("server.json", JSON.stringify(registry, null, 2) + "\n");
+const bumpedFiles = [
+  "package.json",
+  "package-lock.json",
+  "wrangler.jsonc",
+  "server.json",
+];
 
 try {
   run("npm", "run", "check");
   run("npm", "run", "build");
   if (!skipTests) run("npm", "test");
 } catch (error) {
-  git("checkout", "--", "package.json", "package-lock.json", "wrangler.jsonc");
+  git("checkout", "--", ...bumpedFiles);
   console.error(
     `Stopped before committing; the version is back to ${previous}.`,
   );
   throw error;
 }
-git("add", "package.json", "package-lock.json", "wrangler.jsonc");
+git("add", ...bumpedFiles);
 git("commit", "-m", `Bump Publisher to ${version}`);
 try {
   // release.ts signs dist/worker.js and records HEAD, so build from the committed tree.

@@ -124,6 +124,14 @@ The description above and the "daily use" video refer to chatgpt.com. Jumper Pub
 
 If automatic registration fails, refresh Publisher and check **Your AI apps → Show me where to paste it → Last refused sign-in**. Match the time to your attempt. Keep your password and Cloudflare token in Publisher.
 
+### Gemini CLI
+
+Not tested end to end yet.
+
+1. Allow sign-ins from your computer under **Settings → AI apps on this computer**. Gemini CLI signs in through `localhost`.
+2. `gemini extensions install https://github.com/JumperMCP/jumper-publisher`, and paste your MCP URL when asked for **Publisher MCP URL**.
+3. Start `gemini`, run `/mcp auth publisher`, then sign in with your Publisher owner password and _approve_.
+
 ### Antigravity
 
 #### Install directly:

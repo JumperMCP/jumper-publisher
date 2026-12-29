@@ -57,3 +57,22 @@ test("the Claude, Antigravity and Cursor plugins share one skill, apart from the
   for (const dir of ["antigravity", "cursor"])
     assert.deepEqual(await skill(dir), await skill("plugin"), dir);
 });
+
+test("the MCP Registry and Gemini entries describe the current release and per-user URLs", async () => {
+  const pkg = JSON.parse(await readFile("package.json", "utf8"));
+  const registry = JSON.parse(await readFile("server.json", "utf8"));
+  assert.equal(registry.version, pkg.version);
+  const [remote] = registry.remotes;
+  // Filling the template must give the address the installer creates for every Publisher.
+  const url = remote.url.replace(/\{(\w+)\}/g, (_: string, name: string) => {
+    assert.ok(remote.variables[name]?.isRequired, name);
+    return remote.variables[name].placeholder;
+  });
+  assert.match(
+    url,
+    /^https:\/\/publisher-[0-9a-f]{8}\.[a-z0-9-]+\.workers\.dev\/mcp$/,
+  );
+  const gemini = JSON.parse(await readFile("gemini-extension.json", "utf8"));
+  assert.equal(gemini.mcpServers.publisher.httpUrl, "${PUBLISHER_URL}");
+  assert.ok(gemini.settings.some((s: any) => s.envVar === "PUBLISHER_URL"));
+});
