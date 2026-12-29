@@ -82,6 +82,16 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
     r = await call("/icon.png", { method: "HEAD" });
     assert.equal(r.status, 200);
     assert.equal(r.headers.get("content-type"), "image/png");
+    r = await call("/.well-known/muse-challenge/abc_123-XYZ");
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("content-type"), "text/plain; charset=utf-8");
+    assert.equal(
+      await r.text(),
+      "muse-challenge=c50b5b01c2f26cfbe18e998276c771ebdd4c967089f06cf06a54c7de4e5a79ec",
+    );
+    r = await call("/.well-known/muse-challenge/a/b");
+    assert.notEqual(r.status, 200);
+    await r.arrayBuffer();
     r = await call("/favicon.ico", { method: "POST" });
     assert.notEqual(r.status, 200);
     await r.arrayBuffer();
