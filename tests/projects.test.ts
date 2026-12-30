@@ -371,3 +371,144 @@ test("a failed upload retries the same candidate and an unowned hostname can be 
     /cannot be changed/,
   );
 });
+
+async function timedSite() {
+  let clock = Date.parse("2030-06-01T10:00:00Z");
+  const now = () => clock;
+  const store = new TestStore(),
+    projects = new Projects(store, "tester", now),
+    provider = new Provider(),
+    publications = new Publications(projects, provider, now);
+  const f = { store, projects, provider, publications };
+  const r = await projects.stage({
+    name: "party",
+    base_revision: null,
+    files: { "index.html": "June" },
+  });
+  await publish(f, r);
+  const set = (at: string | null, expected: string | null = null) =>
+    projects.setExpiration(r.project, r.id, expected, at);
+  const tick = (ms: number) => (clock += ms);
+  return { ...f, tick, now, set, r };
+}
+
+test("expiration requires fresh live state, valid instants and explicit cancellation", async () => {
+  const { set, projects, now, tick, r } = await timedSite();
+  assert.equal(projects.nextExpiration(), Infinity);
+  for (const at of [
+    "2030-02-30T20:00Z",
+    "2031-02-30T00:00Z",
+    "2030-06-01T11:00",
+    "2030-06-01T10:00Z",
+    "soon",
+    "2031-01-01T10:00+16:00",
+  ])
+    assert.throws(() => set(at), /future/);
+  const first = set("2030-06-01T07:00-04:00").expires_at;
+  assert.equal(first, "2030-06-01T11:00:00.000Z");
+  assert.equal(projects.nextExpiration(), now() + 3600000);
+  assert.throws(() => set(null), /deadline changed/);
+  assert.throws(
+    () => projects.setExpiration(r.project, "wrong", first, null),
+    /changed/,
+  );
+  const second = set("2030-06-01T13:00Z", first).expires_at;
+  tick(3600000);
+  projects.nextExpiration(true);
+  assert.equal(projects.active(r.project), undefined);
+  assert.throws(() => set(null, first), /deadline changed/);
+  set(null, second);
+  tick(7200000);
+  assert.equal(projects.nextExpiration(true), Infinity);
+  assert.equal(projects.active(r.project), undefined);
+});
+
+test("edits keep the deadline, a restarted alarm queues once and reopening clears it", async () => {
+  const f = await timedSite(),
+    { set, projects, store, r, tick, now, provider, publications } = f;
+  set("2030-06-01T10:01Z");
+  const edit = await projects.stage({
+    project: r.project,
+    base_revision: r.id,
+    files: { "index.html": "July" },
+  });
+  await publish(f, edit);
+  tick(59999);
+  projects.nextExpiration(true);
+  assert.equal(projects.active(r.project), undefined);
+  tick(1);
+  const fresh = new Projects(store, "tester", now);
+  fresh.nextExpiration(true);
+  fresh.nextExpiration(true);
+  assert.equal(publications.pending().length, 1);
+  const due = fresh.active(r.project)!;
+  assert.equal(due.kind, "unpublish");
+  assert.equal(due.base, edit.id);
+  assert.throws(
+    () => fresh.setExpiration(r.project, edit.id, null, null),
+    /running/,
+  );
+  await publications.step(due.id);
+  assert.equal(provider.serves, false);
+  const p = fresh.get(r.project);
+  assert.equal(p.live, null);
+  assert.deepEqual(p.history, [r.id, edit.id]);
+  assert.equal(p.expires_at, undefined);
+  assert.throws(
+    () => fresh.setExpiration(p.id, edit.id, null, null),
+    /live website/,
+  );
+  await publications.step(fresh.request(p.id, p.head, "republish").id);
+  assert.equal(provider.serves, true);
+  assert.equal(fresh.nextExpiration(), Infinity);
+});
+
+test("provider failure keeps the site marked live, retries without a tight loop", async () => {
+  const { set, projects, r, provider, tick, now, publications } =
+    await timedSite();
+  set("2030-06-01T10:01Z");
+  tick(60000);
+  projects.nextExpiration(true);
+  const op = projects.active(r.project)!;
+  const serve = provider.serving.bind(provider);
+  provider.serving = async () => {
+    throw Error("provider unavailable");
+  };
+  for (let i = 0; i < 5; i++) await publications.step(op.id);
+  assert.equal(projects.get(r.project).live, r.id);
+  assert.equal(projects.nextExpiration(true), now() + 300000);
+  assert.equal(publications.pending().length, 0);
+  tick(300000);
+  provider.serving = serve;
+  projects.nextExpiration(true);
+  await publications.step(projects.active(r.project)!.id);
+  assert.equal(provider.serves, false);
+  assert.equal(projects.nextExpiration(), Infinity);
+});
+
+test("a deadline during activation keeps both confirmed and uncertain edits offline", async () => {
+  for (const lost of [false, true]) {
+    const { set, projects, r, provider, tick, publications } =
+      await timedSite();
+    set("2030-06-01T10:01Z");
+    const edit = await projects.stage({
+      project: r.project,
+      base_revision: r.id,
+      files: { "index.html": "July" },
+    });
+    const op = projects.publish(edit.id, r.id, true);
+    await publications.step(op.id);
+    await publications.step(op.id);
+    if (lost) {
+      provider.lostActivation = true;
+      await publications.step(op.id);
+    }
+    tick(60000);
+    await publications.step(op.id);
+    assert.equal(provider.serves, false);
+    const p = projects.get(r.project);
+    assert.equal(p.live, null);
+    assert.equal(p.head, lost ? edit.id : r.id);
+    assert.equal(p.expires_at, undefined);
+  }
+});
