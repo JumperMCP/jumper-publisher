@@ -48,14 +48,17 @@ test("the release channel serves the newest archived release and the installer f
       file,
     );
 });
-test("the Claude, Antigravity and Cursor plugins share one skill, apart from the upload note", async () => {
-  // Each client's note on where curl runs is the only paragraph allowed to differ.
+test("the Claude, Claude Directory, Antigravity and Cursor plugins share one skill, apart from client notes", async () => {
+  // Allowed to differ: each client's note on where curl runs, and the directory copy's setup note
+  // (plugin/ ships without an MCP server, because the directory needs a fixed URL; claude-code/ has it).
   const skill = async (dir: string) =>
     (await readFile(`${dir}/skills/publish-website/SKILL.md`, "utf8"))
       .split("\n\n")
-      .filter((p) => !/^(On claude\.ai|Run `curl`)/.test(p));
-  for (const dir of ["antigravity", "cursor"])
-    assert.deepEqual(await skill(dir), await skill("plugin"), dir);
+      .filter(
+        (p) => !/^(On claude\.ai|Run `curl`|If none of these tools)/.test(p),
+      );
+  for (const dir of ["antigravity", "cursor", "plugin"])
+    assert.deepEqual(await skill(dir), await skill("claude-code"), dir);
 });
 
 test("the MCP Registry and Gemini entries describe the current release and per-user URLs", async () => {
@@ -75,4 +78,18 @@ test("the MCP Registry and Gemini entries describe the current release and per-u
   const gemini = JSON.parse(await readFile("gemini-extension.json", "utf8"));
   assert.equal(gemini.mcpServers.publisher.httpUrl, "${PUBLISHER_URL}");
   assert.ok(gemini.settings.some((s: any) => s.envVar === "PUBLISHER_URL"));
+});
+
+test("the Claude Directory plugin (plugin/) brings no MCP server, so every address in it is fixed", async () => {
+  const dir = "plugin";
+  const manifest = JSON.parse(
+    await readFile(`${dir}/.claude-plugin/plugin.json`, "utf8"),
+  );
+  assert.equal(manifest.mcpServers, undefined);
+  assert.equal(manifest.userConfig, undefined);
+  await assert.rejects(readFile(`${dir}/.mcp.json`));
+  const full = JSON.parse(
+    await readFile("claude-code/.claude-plugin/plugin.json", "utf8"),
+  );
+  assert.equal(manifest.name, full.name);
 });
