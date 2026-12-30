@@ -7729,6 +7729,9 @@ var BUILT_IN_CALLBACKS = [
   "https://claude.ai/api/mcp/auth_callback",
   "https://antigravity.google/oauth-callback",
   "https://agent.meta.ai/api/hatch/oauth/callback",
+  // Muse's connector review registers both in one client (credential test, then the app).
+  "https://platform.muse.ai/oauth/credential-test/callback",
+  "https://muse.ai/api/hatch/oauth/callback",
   "https://www.cursor.com/agents/mcp/oauth/callback",
   "https://grok.com/connectors-oauth-exchange-code/"
 ];
