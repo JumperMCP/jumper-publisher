@@ -88,6 +88,13 @@ test("the Claude Directory plugin (plugin/) brings no MCP server, so every addre
   assert.equal(manifest.mcpServers, undefined);
   assert.equal(manifest.userConfig, undefined);
   await assert.rejects(readFile(`${dir}/.mcp.json`));
+  // The directory refuses text that tells users to add an undeclared server: no commands, installer or example MCP URLs.
+  for (const file of ["README.md", "skills/publish-website/SKILL.md"])
+    assert.doesNotMatch(
+      await readFile(`${dir}/${file}`, "utf8"),
+      /mcp add|\/plugin install|publisher\.jumpermcp\.dev|publisher-[0-9a-f]/,
+      file,
+    );
   const full = JSON.parse(
     await readFile("claude-code/.claude-plugin/plugin.json", "utf8"),
   );

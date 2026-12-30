@@ -7,7 +7,7 @@ description: Publish, change, undo or unpublish a static website through the use
 
 The user's Publisher runs in their own Cloudflare account. Its tools (`list_projects`, `get_project`, `read_files`, `search_files`, `stage_project`, `edit_file`, `create_upload`, `publish_project`, `get_operation`, `restore_revision`, `export_project`, `unpublish_project`) come from the Jumper Publisher MCP server. Everything published is public on the internet.
 
-If none of these tools are available, the user hasn't connected their Publisher yet. Tell them to install one at https://publisher.jumpermcp.dev (about 5 minutes), then add its Connection address (the MCP URL ending in `/mcp`, under **Your AI apps** in its control panel) as a custom connector: on claude.ai and in Cowork under Settings → Connectors → Add custom connector; in Claude Code with `claude mcp add --transport http publisher <URL>`. Don't publish anywhere else instead.
+If none of these tools are available, the user hasn't connected their own Publisher yet. Tell them to add it as a custom connector in Claude, typing its whole address as their Publisher's control panel shows it under **Your AI apps**, and point them to https://jumpermcp.dev/publisher/docs/ if they don't have a Publisher yet. Don't guess an address, and don't publish anywhere else instead.
 
 ## New site
 
