@@ -3,7 +3,7 @@
   "name": "dev.jumpermcp/jumper-publisher",
   "title": "Jumper Publisher",
   "description": "Publish AI-made websites to your own Cloudflare account. Self-hosted: one Publisher per user.",
-  "version": "0.1.30",
+  "version": "0.1.31",
   "websiteUrl": "https://jumpermcp.dev/publisher/",
   "repository": {
     "url": "https://github.com/JumperMCP/jumper-publisher",
