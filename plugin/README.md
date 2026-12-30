@@ -1,7 +1,5 @@
 # Jumper Publisher
 
-![Jumper Publisher](.claude-plugin/icon.png)
-
 Ask Claude to build a web page and publish it, and get a public address back in the conversation. Jumper Publisher hosts the site in **your own Cloudflare account** (the free plan works). Weeks later, in a new chat, in another AI client such as ChatGPT, or on your phone, ask for a change: Claude finds the site by name or address, edits only what you asked for, and republishes at the same address. You can also undo, export or unpublish.
 
 ## What this plugin contains

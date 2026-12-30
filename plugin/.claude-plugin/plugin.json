@@ -1,7 +1,7 @@
 {
   "name": "jumper-publisher",
   "displayName": "Jumper Publisher",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Publish websites from Claude to your own Cloudflare account, then edit, undo, export or unpublish them from any later chat. Works with your Jumper Publisher connector.",
   "author": {
     "name": "Jumper MCP",

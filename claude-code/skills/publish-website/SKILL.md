@@ -25,11 +25,11 @@ If Publisher answers with a conflict, the site changed underneath you: read it a
 
 ## Images, ZIPs and large files
 
-1. Call `create_upload` with the file's `size` in bytes and either `path` (where one file goes in the site, such as `images/hero.png`) or `archive: true` (a ZIP of the whole site). It returns a one-time `upload_url`, valid for 10 minutes, and an `upload_id`.
+1. Call `create_upload` with the file's `size` in bytes and either `path` (where one file goes in the site, such as `images/<file name>`) or `archive: true` (a ZIP of the whole site). It returns a one-time `upload_url`, valid for 10 minutes, and an `upload_id`.
 2. Send the bytes from the shell or code sandbox, not through the chat:
 
    ```bash
-   curl -sS -X PUT --data-binary @hero.png "<upload_url>"
+   curl -sS -X PUT --data-binary @<local file> "<upload_url>"
    ```
 
 3. Pass the `upload_id` in `uploads` to `stage_project` or `publish_project`.
