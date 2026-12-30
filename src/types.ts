@@ -72,7 +72,7 @@ export interface Project {
   head: string | null;
   live: string | null;
   history: string[];
-  /** Versions published so far. Unset until the first publish after 0.1.29. */
+  /** Versions published so far. Unset until the first publish after 0.1.33. */
   count?: number;
   created: number;
   owned: boolean;

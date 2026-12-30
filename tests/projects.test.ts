@@ -302,7 +302,7 @@ test("versions name their starting point and files, also after an undo and beyon
   assert.deepEqual([third.number, third.from, third.restored], [3, 2, 1]);
   assert.deepEqual(third.files!.removed, ["new.html"]);
 
-  // Websites from before 0.1.30 have no count yet.
+  // Websites from before 0.1.34 have no count yet.
   const project = f.projects.project(id);
   delete project.count;
   f.store.put("project:" + id, project);
