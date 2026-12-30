@@ -54,6 +54,10 @@ export interface Revision {
   settings: Settings;
   created: number;
   warnings: string[];
+  /** Whole-file replacements that may come from an old copy of the website. */
+  unread?: string[];
+  /** Number of the version that an undo brought back. */
+  restored?: number;
   changes?: {
     added: string[];
     modified: string[];
@@ -68,6 +72,8 @@ export interface Project {
   head: string | null;
   live: string | null;
   history: string[];
+  /** Versions published so far. Unset until the first publish after 0.1.29. */
+  count?: number;
   created: number;
   owned: boolean;
 }
@@ -100,6 +106,7 @@ export interface StageInput {
   base_revision: string | null;
   files?: Record<string, string>;
   deletes?: string[];
+  read_receipts?: string[];
   patches?: Patch[];
   spa?: boolean;
 }

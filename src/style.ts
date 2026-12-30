@@ -148,6 +148,7 @@ progress::-moz-progress-bar{background:#171717}
 .row{display:flex;align-items:center;gap:12px;line-height:1.28}
 .row small{display:block;font-size:13px;color:#595959}
 .row time,.row>span{font-size:13px;color:#595959;white-space:nowrap}
+.file{overflow-wrap:anywhere}
 .bottom{margin-top:auto}
 .notice{justify-content:space-between}
 .notice strong{display:block;font-size:clamp(31px,3.2vw,44px);letter-spacing:-.06em;line-height:1;margin-bottom:8px;overflow-wrap:anywhere}
