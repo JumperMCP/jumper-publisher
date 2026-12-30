@@ -355,7 +355,7 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
     assert.equal(init.result.serverInfo.title, "Jumper Publisher");
     assert.equal(init.result.serverInfo.icons[0].src, origin + "/icon.png");
     const tools = await mcp("tools/list");
-    assert.equal(tools.result.tools.length, 12);
+    assert.equal(tools.result.tools.length, 13);
     r = await call("/mcp", {
       method: "POST",
       headers: {
@@ -393,7 +393,12 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
         .filter((t: any) => t.annotations.destructiveHint)
         .map((t: any) => t.name)
         .sort(),
-      ["publish_project", "restore_revision", "unpublish_project"],
+      [
+        "publish_project",
+        "restore_revision",
+        "set_expiration",
+        "unpublish_project",
+      ],
     );
     const staged = await mcp("tools/call", {
       name: "stage_project",
@@ -928,10 +933,7 @@ async function confidentialSignIn(
     await mf.dispose();
   }
 }
-test("upload links: binary file and ZIP reach a draft without passing through MCP", async () => {
-  const mf = await start(),
-    callback = "https://chatgpt.example/callback";
-  try {
+async function signedInTools(mf:Miniflare){ const callback="https://chatgpt.example/callback";
     const call = (
       path: string,
       init: NonNullable<Parameters<Miniflare["dispatchFetch"]>[1]> = {},
@@ -1020,6 +1022,33 @@ test("upload links: binary file and ZIP reach a draft without passing through MC
         body: JSON.parse(result.content[0].text),
       };
     };
+return {call,form,cookie,csrf,tool};}
+ }); try {
+const {call,form,cookie,csrf,tool}=await signedInTools(mf);
+ const key=await call("/credentials",form(cookie,{csrf,token:"fixture-for-the-local-test"}));
+ assert.equal(key.status,303);
+ const {body:pub}=await tool("publish_project",{changes:{name:"party",base_revision:null,files:{"index.html":"hello"}},request_key:"smoke-test",base_revision:null});
+ versionTag=pub.id; const project=pub.project,base_revision=pub.revision;
+ for(let i=0;i<40&&!enabled;i++)await new Promise(r=>setTimeout(r,500));
+ assert.equal(enabled,true,JSON.stringify(await tool("get_operation",{operation:pub.id})));
+ const at=new Date(Date.now()+3500).toISOString();
+ const deadline=await tool("set_expiration",{project,base_revision,expected:null,at});
+ assert.equal(deadline.body.expires_at,at,JSON.stringify(deadline));
+ const stale=await tool("set_expiration",{project,base_revision,expected:null,at:null});
+ assert.equal(stale.body.code,"conflict");
+ for(let i=0;i<60&&enabled;i++)await new Promise(r=>setTimeout(r,250));
+ assert.equal(enabled,false);
+ assert.equal(calls.length,2);
+ assert.ok(calls[1]>=Date.parse(at)-10);
+ const after=(await tool("get_project",{project})).body;
+ assert.equal(after.live,null);
+ assert.equal(after.head,base_revision);
+ assert.equal(after.expires_at,undefined);
+ }finally{await mf.dispose()}
+})
+
+test("upload links: binary file and ZIP reach a draft without passing through MCP", async () => {
+  const mf = await start(); try {const {tool}=await signedInTools(mf);
     const put = (url: string, bytes: Uint8Array) =>
       mf.dispatchFetch(url, { method: "PUT", body: bytes });
 
@@ -1089,7 +1118,7 @@ test("upload links: binary file and ZIP reach a draft without passing through MC
       true,
       "file_path without an attached file is refused",
     );
-    r = await mf.dispatchFetch(origin + "/upload/not-a-token", {
+    const r = await mf.dispatchFetch(origin + "/upload/not-a-token", {
       method: "PUT",
       body: "x",
     });
@@ -1151,9 +1180,13 @@ test("the installer's key is checked, accepted once and shown as connected; owne
     const csrf = html.match(/name="csrf" value="([^"]+)"/)![1];
     const act = async (path: string, confirmation = "") =>
       (
-        await post(path, { csrf, project: "missing", confirmation }, { Cookie })
+        await post(
+          path,
+          { csrf, project: "missing", confirmation, at: "cancel" },
+          { Cookie },
+        )
       ).text();
-    for (const path of ["/undo", "/republish", "/unpublish"])
+    for (const path of ["/undo", "/republish", "/unpublish", "/expiration"])
       assert.match(await act(path), /Project not found/, path);
     assert.match(await act("/delete", "missing"), /Type the word delete/);
     assert.match(await act("/delete", " Delete "), /Project not found/);
