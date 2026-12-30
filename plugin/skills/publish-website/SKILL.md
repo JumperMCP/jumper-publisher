@@ -36,7 +36,7 @@ If Publisher answers with a conflict, the site changed underneath you: read it a
 
 3. Pass the `upload_id` in `uploads` to `stage_project` or `publish_project`.
 
-On claude.ai the code sandbox needs network egress with the Publisher's host (or `*.workers.dev`) allowed. If the upload is blocked, tell the user which setting to change instead of embedding the file as text.
+On claude.ai the code sandbox reaches only the hosts the user has allowed, and an upload needs exactly one: the host of `upload_url`, which is the Publisher's own address without `https://` and the path. If the upload is blocked, name that one host to the user and let them decide whether to allow it. Don't embed the file as text instead.
 
 ## Undo, export, unpublish
 
