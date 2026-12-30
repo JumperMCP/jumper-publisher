@@ -92,6 +92,6 @@ git("add", "public/releases");
 git("commit", "-m", `Publish Publisher ${version}`);
 console.log(`
 Publisher ${version} is signed, on the channel and committed. Next:
-  git push
+  git push   (also publishes server.json to the MCP Registry)
   npx wrangler deploy --config wrangler.installer.jsonc
 Then use Check for updates in each Publisher.`);
