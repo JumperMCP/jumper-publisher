@@ -47,12 +47,21 @@ You're cutting out the middleman: No GitHub needed, or other file host, or termi
 
 ## What you need
 
-- Cloudflare account, *free or paid*. The Publisher plugin creates Workers and KVs there on your behalf.
-- ChatGPT account, *free or paid*. Free accounts first enable "developer mode" (Settings → Security & login).
-  - Or a Claude account (web, Desktop, mobile, Claude Code). See [Using Publisher with Claude](#using-publisher-with-claude).
-  - Or Codex. See [Using Publisher with Codex](#using-publisher-with-codex).
-  - Or [Gemini on the web](#gemini-web) with custom apps enabled.
-  - Or any other MCP-capable agent.
+- Cloudflare account, *free or paid* (the Publisher creates Workers and KVs there on your behalf)
+- AI agent/s
+
+### Examples for AI agents that work with Jumper Publisher
+
+- ChatGPT, *free or paid*, see [ChatGPT install](#chatgpt)
+- Claude (web, Desktop, mobile, Claude Code), see [Claude install](#claude)
+- [Codex install](#codex)
+- [Cursor](#cursor)
+- [Grok Bot](#grok-bot)
+- [Gemini on the web](#gemini-web)
+- [Gemini CLI](#gemini-cli)
+- [Antigravity](#antigravity)
+- [Muse](#muse)
+- Or any other MCP-capable agent
 
 ## How to install (once)
 
