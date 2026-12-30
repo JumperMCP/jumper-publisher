@@ -13240,8 +13240,10 @@ function dashboard(input2) {
   } : update?.state === "review" ? {
     now: false,
     top: "Updates",
-    big: "Up to date",
-    text: "You already have this version installed.",
+    big: input2.version,
+    text: "Up to date: this is the newest version.",
+    // A repeat check finds the same version, so the time is what shows it ran.
+    checked: update.created,
     action: check2 + opens("notes", "What is in it?")
   } : {
     now: false,
@@ -13250,7 +13252,7 @@ function dashboard(input2) {
     text: "This is your version of Publisher. Check now and then for a newer one.",
     action: check2
   };
-  const noticeTile = `<section class="tile span-3 notice ${notice.now ? "now" : ""}" aria-label="${escapeHtml(notice.top)}"><div class="tile-head"><h2>${escapeHtml(notice.top)}</h2><span class="index">05</span></div><div><strong>${escapeHtml(notice.big)}</strong><p class="small">${escapeHtml(notice.text)}</p></div><div class="stack">${notice.action}</div></section>`;
+  const noticeTile = `<section class="tile span-3 notice ${notice.now ? "now" : ""}" aria-label="${escapeHtml(notice.top)}"><div class="tile-head"><h2>${escapeHtml(notice.top)}</h2><span class="index">05</span></div><div><strong>${escapeHtml(notice.big)}</strong><p class="small">${escapeHtml(notice.text)}${notice.checked === void 0 ? "" : ` Last checked ${time(notice.checked)}.`}</p></div><div class="stack">${notice.action}</div></section>`;
   const dialogs = [
     ...sites.map((p) => siteDialog(p, csrf, working.get(p.id), sites.length)),
     dialog(
@@ -48355,8 +48357,16 @@ var icons = {
   "/favicon.ico": { type: "image/x-icon", body: bytes(faviconIco) },
   "/icon.png": { type: "image/png", body: bytes(iconPng) }
 };
-var museChallenge = /^\/\.well-known\/muse-challenge\/[A-Za-z0-9_-]+$/;
-var museChallengeBody = "muse-challenge=c50b5b01c2f26cfbe18e998276c771ebdd4c967089f06cf06a54c7de4e5a79ec";
+var museChallenges = /* @__PURE__ */ new Set([
+  "c50b5b01c2f26cfbe18e998276c771ebdd4c967089f06cf06a54c7de4e5a79ec",
+  "d75c7dd2a3a91d26ee565ae614888f29f93f79b1360a07175816e56a9066270f"
+]);
+var museToken = /* @__PURE__ */ __name((path) => {
+  const token = path.match(
+    /^\/\.well-known\/muse-challenge\/([0-9a-f]{64})$/
+  )?.[1];
+  return token && museChallenges.has(token) ? token : void 0;
+}, "museToken");
 var worker_default = {
   async fetch(request, env, ctx) {
     try {
@@ -48373,9 +48383,10 @@ var worker_default = {
             "X-Content-Type-Options": "nosniff"
           }
         });
-      if (museChallenge.test(url2.pathname) && (request.method === "GET" || request.method === "HEAD"))
+      const token = museToken(url2.pathname);
+      if (token && (request.method === "GET" || request.method === "HEAD"))
         return new Response(
-          request.method === "HEAD" ? null : museChallengeBody,
+          request.method === "HEAD" ? null : "muse-challenge=" + token,
           {
             headers: {
               "Content-Type": "text/plain; charset=utf-8",
