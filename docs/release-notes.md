@@ -1,3 +1,10 @@
+# 0.1.31 — Your version after checking for updates
+
+- **Your version is always shown.** When a check finds nothing newer, the Updates panel now shows the version you run and "Up to date: this is the newest version". Before, it said only "Up to date", without the version.
+- **Checking shows that it ran.** The panel adds "Last checked" with the time, so each press of **Check for updates** visibly updates it.
+
+Existing connections, websites and settings stay in place. No migration, credential, or origin changes.
+
 # 0.1.30 — Icon and name in your AI apps
 
 - **Your Publisher's icon shows up.** Publisher now serves its icon at `/favicon.ico` and `/icon.png` without sign-in, so AI apps and directories can show it next to your connection. Before, the icon address asked for sign-in, so apps showed none.
