@@ -580,6 +580,92 @@ export class Projects {
     this.store.put("revision:" + copy.id, copy);
     return this.result(this.publish(copy.id, base));
   }
+  setExpiration(
+    id: string,
+    base: string,
+    expected: string | null,
+    at: string | null,
+  ) {
+    const p = this.project(id);
+    this.base(p, base);
+    requireThat(p.owned && p.live, "offline", "Choose a live website.", 409);
+    requireThat(
+      !this.active(p.id),
+      "busy",
+      "Another operation is running.",
+      409,
+    );
+    requireThat(
+      (p.expires_at ?? null) === expected,
+      "conflict",
+      "The deadline changed. Check the current schedule and try again.",
+      409,
+    );
+    if (at === null) delete p.expires_at;
+    else {
+      const day = at.slice(0, 10);
+      const ms = Date.parse(at);
+      requireThat(
+        /^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:0\d|1[0-3]):[0-5]\d|[+-]14:00)$/.test(
+          at,
+        ) &&
+          Number.isFinite(ms) &&
+          ms > this.now() &&
+          new Date(day + "T00:00:00Z").toISOString().startsWith(day),
+        "invalid_deadline",
+        "Choose a future date and time with a time zone.",
+      );
+      p.expires_at = new Date(ms).toISOString();
+    }
+    delete p.expiration_retry;
+    this.store.put("project:" + p.id, p);
+    return {
+      project: p.id,
+      url: this.url(p),
+      expires_at: p.expires_at ?? null,
+    };
+  }
+  // A single Durable Object alarm also drives deployments and maintenance.
+  // Busy projects already have a wake-up. Never spin on a past deadline.
+  nextExpiration(queueDue = false) {
+    let next = Infinity;
+    const busy = new Set(
+      this.store
+        .list<Operation>("operation:")
+        .map(([, op]) => op)
+        .filter((op) => op.state !== "failed" && op.state !== "published")
+        .map((op) => op.project),
+    );
+    for (const [, p] of this.store.list<Project>("project:")) {
+      if (!p.live || !p.expires_at || busy.has(p.id)) continue;
+      const due = Math.max(
+        Date.parse(p.expires_at),
+        p.expiration_retry?.at ?? 0,
+      );
+      if (queueDue && due <= this.now()) {
+        // Reuse a failed attempt so a revoked key cannot grow the activity log forever.
+        const retry =
+          p.expiration_retry &&
+          this.store.get<Operation>(
+            "operation:" + p.expiration_retry.operation,
+          );
+        if (
+          retry &&
+          retry.kind === "unpublish" &&
+          retry.state === "failed" &&
+          retry.project === p.id &&
+          retry.base === p.head
+        ) {
+          retry.state = "staged";
+          retry.created = this.now();
+          retry.attempts = 0;
+          delete retry.error;
+          this.store.put("operation:" + retry.id, retry);
+        } else this.request(p.id, p.head, "unpublish");
+      } else next = Math.min(next, due);
+    }
+    return next;
+  }
   // Queues a change to a published website that creates no new version.
   request(
     id: string,
