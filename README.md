@@ -61,7 +61,8 @@ You're cutting out the middleman: No GitHub needed, or other file host, or termi
 - [Gemini CLI](#gemini-cli)
 - [Antigravity](#antigravity)
 - [Muse](#muse)
-- Or any other MCP-capable agent
+- [VS Code](#vs-code) and other clients that read from the official registry
+- Any other MCP-capable agent
 
 ## How to install (once)
 
@@ -163,6 +164,14 @@ Not tested end to end yet.
 #### Muse Code
 
 - not tested
+
+### VS Code 
+
+VS Code and other clients that read the **Official MCP Registry**, fill from your own MCP address: 
+
+- the 8 characters after "publisher"
+- your workers.dev subdomain (default: Cloudflare username)
+
 
 --- 
 
