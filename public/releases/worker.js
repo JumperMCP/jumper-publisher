@@ -47421,6 +47421,11 @@ async function importFiles(args, env, uploads) {
   return /* @__PURE__ */ new Map();
 }
 __name(importFiles, "importFiles");
+var DESTRUCTIVE_TOOLS = /* @__PURE__ */ new Set([
+  "publish_project",
+  "restore_revision",
+  "unpublish_project"
+]);
 async function handleMcp(request, services) {
   if (request.method === "GET")
     return Response.json(
@@ -47465,7 +47470,7 @@ async function handleMcp(request, services) {
         annotations: {
           title,
           readOnlyHint: readOnly,
-          destructiveHint: !readOnly && openWorld,
+          destructiveHint: DESTRUCTIVE_TOOLS.has(name),
           idempotentHint: readOnly || idempotent,
           openWorldHint: openWorld
         },
