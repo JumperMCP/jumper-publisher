@@ -1,3 +1,9 @@
+# 0.1.33 — Clearer labels for AI apps
+
+- **Only public changes count as destructive.** Publisher tells AI apps that publishing, restoring a version and taking a website offline are destructive, because they change what is public. Staging files for a draft was labeled destructive too, so some apps asked for permission every time. Drafts, edits and uploads stay private until you publish.
+
+Existing connections, websites and settings stay in place. No migration, credential, or origin changes.
+
 # 0.1.32 — Muse's connector review can sign in
 
 - **Muse's connector review can sign in.** Muse's review registers with `https://platform.muse.ai/oauth/credential-test/callback` and `https://muse.ai/api/hatch/oauth/callback`, which Publisher refused. Both are now built in, so an update enables them without editing Worker variables.

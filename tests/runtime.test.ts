@@ -387,6 +387,14 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
       if (!t.annotations.readOnlyHint)
         assert.equal(typeof t.annotations.destructiveHint, "boolean");
     }
+    // Only tools that change what is public are destructive; drafts and uploads stay private.
+    assert.deepEqual(
+      tools.result.tools
+        .filter((t: any) => t.annotations.destructiveHint)
+        .map((t: any) => t.name)
+        .sort(),
+      ["publish_project", "restore_revision", "unpublish_project"],
+    );
     const staged = await mcp("tools/call", {
       name: "stage_project",
       arguments: {

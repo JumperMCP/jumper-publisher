@@ -96,6 +96,13 @@ export async function importFiles(
   }
   return new Map<string, Uint8Array>();
 }
+// Tools that change what is public on the internet. Staging, edits and uploads only touch
+// private drafts, even when they fetch files from elsewhere (openWorldHint).
+const DESTRUCTIVE_TOOLS = new Set([
+  "publish_project",
+  "restore_revision",
+  "unpublish_project",
+]);
 export async function handleMcp(request: Request, services: ToolServices) {
   // Stateless: there is no session to push server messages on, and the SDK would answer GET with
   // a stream it closes at once, which clients retry (Antigravity gives up after 5). 405 is the
@@ -154,7 +161,7 @@ export async function handleMcp(request: Request, services: ToolServices) {
         annotations: {
           title,
           readOnlyHint: readOnly,
-          destructiveHint: !readOnly && openWorld,
+          destructiveHint: DESTRUCTIVE_TOOLS.has(name),
           idempotentHint: readOnly || idempotent,
           openWorldHint: openWorld,
         },
