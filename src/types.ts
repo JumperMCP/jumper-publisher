@@ -124,6 +124,7 @@ export interface Env {
   PUBLISHER: DurableObjectNamespace<import("./publisher").Publisher>;
   OAUTH_KV: KVNamespace;
   PUBLISHER_ORIGIN: string;
+  HELPER_AI?: string;
   ACCOUNT_ID: string;
   ACCOUNT_SUBDOMAIN: string;
   INSTALLATION_ID: string;
