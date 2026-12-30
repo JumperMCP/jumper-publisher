@@ -272,6 +272,8 @@ test("callbacks: built-in ChatGPT, Claude, Antigravity, Muse, Cursor and Grok, p
     "https://claude.ai/api/mcp/auth_callback",
     "https://antigravity.google/oauth-callback",
     "https://agent.meta.ai/api/hatch/oauth/callback",
+    "https://platform.muse.ai/oauth/credential-test/callback",
+    "https://muse.ai/api/hatch/oauth/callback",
     "https://www.cursor.com/agents/mcp/oauth/callback",
     "https://grok.com/connectors-oauth-exchange-code/",
   ])
@@ -348,18 +350,23 @@ test("Gemini web accepts only the six Google relay routes for one custom connect
   }
 });
 test("Muse and Grok register as public clients on their hosted callbacks", () => {
-  for (const uri of [
-    "https://agent.meta.ai/api/hatch/oauth/callback",
-    "https://grok.com/connectors-oauth-exchange-code/",
+  for (const uris of [
+    ["https://agent.meta.ai/api/hatch/oauth/callback"],
+    // Muse's connector review (refused 2026-12-29 before these were built in).
+    [
+      "https://platform.muse.ai/oauth/credential-test/callback",
+      "https://muse.ai/api/hatch/oauth/callback",
+    ],
+    ["https://grok.com/connectors-oauth-exchange-code/"],
   ])
     assert.equal(
       registrationAllowed(
-        { redirect_uris: [uri], token_endpoint_auth_method: "none" },
+        { redirect_uris: uris, token_endpoint_auth_method: "none" },
         callbacks({} as Env),
         false,
       ),
       true,
-      uri,
+      uris.join(", "),
     );
   // Exact match: Grok's callback without the trailing slash is a different URI.
   assert.equal(

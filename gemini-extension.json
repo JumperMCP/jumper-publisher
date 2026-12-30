@@ -1,0 +1,17 @@
+{
+  "name": "jumper-publisher",
+  "version": "0.1.0",
+  "description": "Publish websites from your agent to your own Cloudflare account, then edit, undo, export or unpublish them from any later chat.",
+  "mcpServers": {
+    "publisher": {
+      "httpUrl": "${PUBLISHER_URL}"
+    }
+  },
+  "settings": [
+    {
+      "name": "Publisher MCP URL",
+      "description": "The Connection address of your own Publisher (Your AI apps in its control panel), ending in /mcp. Install one at https://publisher.jumpermcp.dev. Gemini CLI signs in through localhost, so first turn on Settings > AI apps on this computer in your Publisher.",
+      "envVar": "PUBLISHER_URL"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+name: Publish to MCP Registry
+# npm run ship bumps server.json; pushing that release publishes it to registry.modelcontextprotocol.io.
+on:
+  push:
+    branches: [main]
+    paths: [server.json]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mcp-registry
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: mcp-registry-publish
+    env:
+      MCP_PUBLISHER_VERSION: 1.8.31
+      MCP_PUBLISHER_SHA256: ad97f2a32da996c6844e8c3d2b93973a6b1970cb5353cf902c94f7283877c88f
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decide whether this version is new
+        id: check
+        shell: bash
+        run: |
+          name=$(jq -r .name server.json)
+          version=$(jq -r .version server.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ ! -f "public/releases/$version/release.json" ]; then
+            echo "::notice::Publisher $version isn't on the release channel yet; skipping."
+            echo "publish=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            "https://registry.modelcontextprotocol.io/v0/servers/${name//\//%2F}/versions/$version")
+          case "$code" in
+            200) echo "::notice::$name $version is already in the registry; skipping. Registry versions can't change, so edits need a new version."
+                 echo "publish=false" >> "$GITHUB_OUTPUT" ;;
+            404) echo "publish=true" >> "$GITHUB_OUTPUT" ;;
+            *)   echo "::error::Registry lookup returned $code"; exit 1 ;;
+          esac
+      - name: Install mcp-publisher
+        if: steps.check.outputs.publish == 'true'
+        shell: bash
+        run: |
+          curl -sSfL -o mcp-publisher.tar.gz \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${MCP_PUBLISHER_SHA256}  mcp-publisher.tar.gz" | sha256sum -c -
+          tar xzf mcp-publisher.tar.gz mcp-publisher
+      - name: Publish
+        if: steps.check.outputs.publish == 'true'
+        env:
+          MCP_PRIVATE_KEY: ${{ secrets.MCP_PRIVATE_KEY }}
+        run: |
+          ./mcp-publisher validate
+          ./mcp-publisher login dns --domain=jumpermcp.dev
+          ./mcp-publisher publish

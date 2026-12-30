@@ -47,12 +47,22 @@ You're cutting out the middleman: No GitHub needed, or other file host, or termi
 
 ## What you need
 
-- Cloudflare account, *free or paid*. The Publisher plugin creates Workers and KVs there on your behalf.
-- ChatGPT account, *free or paid*. Free accounts first enable "developer mode" (Settings → Security & login).
-  - Or a Claude account (web, Desktop, mobile, Claude Code). See [Using Publisher with Claude](#using-publisher-with-claude).
-  - Or Codex. See [Using Publisher with Codex](#using-publisher-with-codex).
-  - Or [Gemini on the web](#gemini-web) with custom apps enabled.
-  - Or any other MCP-capable agent.
+- Cloudflare account, *free or paid* (the Publisher creates Workers and KVs there on your behalf)
+- AI agent/s
+
+### Examples for AI agents that work with Jumper Publisher
+
+- ChatGPT, *free or paid*, see [ChatGPT install](#chatgpt)
+- Claude (web, Desktop, mobile, Claude Code), see [Claude install](#claude)
+- [Codex install](#codex)
+- [Cursor](#cursor)
+- [Grok Bot](#grok-bot)
+- [Gemini on the web](#gemini-web)
+- [Gemini CLI](#gemini-cli)
+- [Antigravity](#antigravity)
+- [Muse](#muse)
+- [VS Code](#vs-code) and other clients that read from the official registry
+- Any other MCP-capable agent
 
 ## How to install (once)
 
@@ -124,6 +134,14 @@ The description above and the "daily use" video refer to chatgpt.com. Jumper Pub
 
 If automatic registration fails, refresh Publisher and check **Your AI apps → Show me where to paste it → Last refused sign-in**. Match the time to your attempt. Keep your password and Cloudflare token in Publisher.
 
+### Gemini CLI
+
+Not tested end to end yet.
+
+1. Allow sign-ins from your computer under **Settings → AI apps on this computer**. Gemini CLI signs in through `localhost`.
+2. `gemini extensions install https://github.com/JumperMCP/jumper-publisher`, and paste your MCP URL when asked for **Publisher MCP URL**.
+3. Start `gemini`, run `/mcp auth publisher`, then sign in with your Publisher owner password and _approve_.
+
 ### Antigravity
 
 #### Install directly:
@@ -146,6 +164,14 @@ If automatic registration fails, refresh Publisher and check **Your AI apps → 
 #### Muse Code
 
 - not tested
+
+### VS Code 
+
+VS Code and other clients that read the **Official MCP Registry**, fill from your own MCP address: 
+
+- the 8 characters after "publisher"
+- your workers.dev subdomain (default: Cloudflare username)
+
 
 --- 
 

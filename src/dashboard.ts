@@ -287,8 +287,10 @@ export function dashboard(input: {
               ? {
                   now: false,
                   top: "Updates",
-                  big: "Up to date",
-                  text: "You already have this version installed.",
+                  big: input.version,
+                  text: "Up to date: this is the newest version.",
+                  // A repeat check finds the same version, so the time is what shows it ran.
+                  checked: update.created,
                   action: check + opens("notes", "What is in it?"),
                 }
               : {
@@ -298,7 +300,7 @@ export function dashboard(input: {
                   text: "This is your version of Publisher. Check now and then for a newer one.",
                   action: check,
                 };
-  const noticeTile = `<section class="tile span-3 notice ${notice.now ? "now" : ""}" aria-label="${e(notice.top)}"><div class="tile-head"><h2>${e(notice.top)}</h2><span class="index">05</span></div><div><strong>${e(notice.big)}</strong><p class="small">${e(notice.text)}</p></div><div class="stack">${notice.action}</div></section>`;
+  const noticeTile = `<section class="tile span-3 notice ${notice.now ? "now" : ""}" aria-label="${e(notice.top)}"><div class="tile-head"><h2>${e(notice.top)}</h2><span class="index">05</span></div><div><strong>${e(notice.big)}</strong><p class="small">${e(notice.text)}${notice.checked === undefined ? "" : ` Last checked ${time(notice.checked)}.`}</p></div><div class="stack">${notice.action}</div></section>`;
 
   const dialogs = [
     ...sites.map((p) =>

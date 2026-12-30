@@ -1,10 +1,33 @@
-# 0.1.30 — See what changed, and protection from old copies
+# 0.1.33 — Clearer labels for AI apps
 
+- **Only public changes count as destructive.** Publisher tells AI apps that publishing, restoring a version and taking a website offline are destructive, because they change what is public. Staging files for a draft was labeled destructive too, so some apps asked for permission every time. Drafts, edits and uploads stay private until you publish.
+
+Existing connections, websites and settings stay in place. No migration, credential, or origin changes.
+
+# 0.1.32 — Muse's connector review can sign in
+
+- **Muse's connector review can sign in.** Muse's review registers with `https://platform.muse.ai/oauth/credential-test/callback` and `https://muse.ai/api/hatch/oauth/callback`, which Publisher refused. Both are now built in, so an update enables them without editing Worker variables.
+
+Existing connections, websites and settings stay in place. No migration, credential, or origin changes.
+
+# 0.1.31 — Your version after checking for updates
+
+- **Your version is always shown.** When a check finds nothing newer, the Updates panel now shows the version you run and "Up to date: this is the newest version". Before, it said only "Up to date", without the version.
+- **Checking shows that it ran.** The panel adds "Last checked" with the time, so each press of **Check for updates** visibly updates it.
+- **Directory check.** Publisher answers Meta Muse's second ownership check. It still answers only the checks issued to Jumper MCP, with one fixed public line each.
+
+Existing connections, websites and settings stay in place. No migration, credential, or origin changes.
+
+# 0.1.30 — Icon and name in your AI apps
+
+- **Your Publisher's icon shows up.** Publisher now serves its icon at `/favicon.ico` and `/icon.png` without sign-in, so AI apps and directories can show it next to your connection. Before, the icon address asked for sign-in, so apps showed none.
+- **A clearer name.** Publisher introduces itself to AI apps as "Jumper Publisher" (it said "Personal Publisher"), with a link to its website. The name you gave a connection in your AI app stays as it is.
+- **Directory check.** Publisher answers Meta Muse's ownership check at `/.well-known/muse-challenge/…` with one fixed, public line of text. It reveals nothing about your Publisher or your websites.
 - **Versions.** Manage now shows which version each change started from, which files were edited, added or removed, and when.
 - **Protection from old copies.** If an AI app replaces a file that has changed before without showing that it read the current one, the change stays private with a warning. This also covers ZIPs of an outdated folder.
 - **Security update.** Updated the Zod library, so oversized lists sent by an AI app are refused before they can use up memory.
 
-Existing connections, websites and settings stay in place. If your AI app keeps getting the old copy warning, refresh or reconnect Publisher in that app so it loads the updated tools.
+Existing connections, websites and settings stay in place. No migration, credential, or origin changes.
 
 # 0.1.29 — New design, undo and put back online
 

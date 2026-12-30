@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "jumper-publisher",
-      "source": "./plugin",
+      "source": "./claude-code",
       "description": "Publish websites from Claude to your own Cloudflare account, then edit, undo, export or unpublish them from any later chat."
     }
   ]

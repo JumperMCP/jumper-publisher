@@ -1,0 +1,39 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "dev.jumpermcp/jumper-publisher",
+  "title": "Jumper Publisher",
+  "description": "Publish AI-made websites to your own Cloudflare account. Self-hosted: one Publisher per user.",
+  "version": "0.1.33",
+  "websiteUrl": "https://jumpermcp.dev/publisher/",
+  "repository": {
+    "url": "https://github.com/JumperMCP/jumper-publisher",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://jumpermcp.dev/publisher/icon-512.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://publisher-{instance_id}.{workers_subdomain}.workers.dev/mcp",
+      "variables": {
+        "instance_id": {
+          "description": "The 8 characters after publisher- in your Publisher's Connection address (Your AI apps). Install one first at https://publisher.jumpermcp.dev.",
+          "isRequired": true,
+          "placeholder": "1a2b3c4d"
+        },
+        "workers_subdomain": {
+          "description": "Your Cloudflare workers.dev subdomain: the part before .workers.dev in your Connection address.",
+          "isRequired": true,
+          "placeholder": "your-name"
+        }
+      }
+    }
+  ]
+}

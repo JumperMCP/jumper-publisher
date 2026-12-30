@@ -7,6 +7,8 @@ description: Publish, change, undo or unpublish a static website through the use
 
 The user's Publisher runs in their own Cloudflare account. Its tools (`list_projects`, `get_project`, `read_files`, `search_files`, `stage_project`, `edit_file`, `create_upload`, `publish_project`, `get_operation`, `restore_revision`, `export_project`, `unpublish_project`) come from the Jumper Publisher MCP server. Everything published is public on the internet.
 
+If none of these tools are available, the user hasn't connected their own Publisher yet. Tell them to add it as a custom connector in Claude, typing its whole address as their Publisher's control panel shows it under **Your AI apps**, and point them to https://jumpermcp.dev/publisher/docs/ if they don't have a Publisher yet. Don't guess an address, and don't publish anywhere else instead.
+
 ## New site
 
 1. Make sure the site is static and complete: an `index.html` plus its CSS, JavaScript and images, with relative links. Built output from React, Vue and similar frameworks works; source that still needs a build step does not.
@@ -25,16 +27,16 @@ If Publisher answers with a conflict, the site changed underneath you: read it a
 
 ## Images, ZIPs and large files
 
-1. Call `create_upload` with the file's `size` in bytes and either `path` (where one file goes in the site, such as `images/hero.png`) or `archive: true` (a ZIP of the whole site). It returns a one-time `upload_url`, valid for 10 minutes, and an `upload_id`.
+1. Call `create_upload` with the file's `size` in bytes and either `path` (where one file goes in the site, such as `images/<file name>`) or `archive: true` (a ZIP of the whole site). It returns a one-time `upload_url`, valid for 10 minutes, and an `upload_id`.
 2. Send the bytes from the shell or code sandbox, not through the chat:
 
    ```bash
-   curl -sS -X PUT --data-binary @hero.png "<upload_url>"
+   curl -sS -X PUT --data-binary @<local file> "<upload_url>"
    ```
 
 3. Pass the `upload_id` in `uploads` to `stage_project` or `publish_project`.
 
-On claude.ai the code sandbox needs network egress with the Publisher's host (or `*.workers.dev`) allowed. If the upload is blocked, tell the user which setting to change instead of embedding the file as text.
+On claude.ai the code sandbox reaches only the hosts the user has allowed, and an upload needs exactly one: the host of `upload_url`, which is the Publisher's own address without `https://` and the path. If the upload is blocked, name that one host to the user and let them decide whether to allow it. Don't embed the file as text instead.
 
 ## Undo, export, unpublish
 

@@ -202,6 +202,12 @@ async function open(
       res.end(await readFile("public" + req.url));
       return;
     }
+    // Chrome asks for /favicon.ico on stub pages without an icon link, as on a real Publisher.
+    if (req.url === "/favicon.ico") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
     const response = screens[req.url!]?.() ?? new Response("", { status: 404 });
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(await response.text());
@@ -361,10 +367,11 @@ test("dialogs open without a script and carry the owner's forms", async () => {
       tab.getByRole("button", { name: "Update Publisher" }).count();
     await tab.goto(origin + "/current");
     assert.equal(await update(), 0);
-    assert.ok(
-      await tab
-        .getByText("You already have this version installed.")
-        .isVisible(),
+    const current = tab.getByRole("region", { name: "Updates" });
+    assert.ok(await current.getByText("0.1.10", { exact: true }).isVisible());
+    assert.match(
+      await current.innerText(),
+      /Up to date: this is the newest version\. Last checked /,
     );
     await tab.goto(origin + "/available");
     assert.equal(await update(), 1);

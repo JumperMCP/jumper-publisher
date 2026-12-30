@@ -72,6 +72,34 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
     ) => mf.dispatchFetch(origin + path, { ...init, redirect: "manual" });
     let r = await call("/");
     assert.equal(r.status, 303);
+    r = await call("/favicon.ico");
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("content-type"), "image/x-icon");
+    assert.deepEqual(
+      [...new Uint8Array(await r.arrayBuffer()).slice(0, 4)],
+      [0, 0, 1, 0],
+    );
+    r = await call("/icon.png", { method: "HEAD" });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("content-type"), "image/png");
+    for (const token of [
+      "c50b5b01c2f26cfbe18e998276c771ebdd4c967089f06cf06a54c7de4e5a79ec",
+      "d75c7dd2a3a91d26ee565ae614888f29f93f79b1360a07175816e56a9066270f",
+    ]) {
+      r = await call("/.well-known/muse-challenge/" + token);
+      assert.equal(r.status, 200);
+      assert.equal(r.headers.get("content-type"), "text/plain; charset=utf-8");
+      assert.equal(await r.text(), "muse-challenge=" + token);
+    }
+    // Tokens Muse did not issue to us must not verify.
+    for (const path of ["0".repeat(64), "abc_123-XYZ", "a/b"]) {
+      r = await call("/.well-known/muse-challenge/" + path);
+      assert.notEqual(r.status, 200, path);
+      await r.arrayBuffer();
+    }
+    r = await call("/favicon.ico", { method: "POST" });
+    assert.notEqual(r.status, 200);
+    await r.arrayBuffer();
     r = await call("/mcp", {
       method: "POST",
       headers: {
@@ -318,6 +346,14 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
       assert.equal(response.status, 200);
       return response.json() as Promise<any>;
     }
+    const init = await mcp("initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "test", version: "1" },
+    });
+    assert.equal(init.result.serverInfo.name, "jumper-publisher");
+    assert.equal(init.result.serverInfo.title, "Jumper Publisher");
+    assert.equal(init.result.serverInfo.icons[0].src, origin + "/icon.png");
     const tools = await mcp("tools/list");
     assert.equal(tools.result.tools.length, 12);
     r = await call("/mcp", {
@@ -351,6 +387,14 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
       if (!t.annotations.readOnlyHint)
         assert.equal(typeof t.annotations.destructiveHint, "boolean");
     }
+    // Only tools that change what is public are destructive; drafts and uploads stay private.
+    assert.deepEqual(
+      tools.result.tools
+        .filter((t: any) => t.annotations.destructiveHint)
+        .map((t: any) => t.name)
+        .sort(),
+      ["publish_project", "restore_revision", "unpublish_project"],
+    );
     const staged = await mcp("tools/call", {
       name: "stage_project",
       arguments: {

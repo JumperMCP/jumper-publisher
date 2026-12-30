@@ -48,12 +48,57 @@ test("the release channel serves the newest archived release and the installer f
       file,
     );
 });
-test("the Claude, Antigravity and Cursor plugins share one skill, apart from the upload note", async () => {
-  // Each client's note on where curl runs is the only paragraph allowed to differ.
+test("the Claude, Claude Directory, Antigravity and Cursor plugins share one skill, apart from client notes", async () => {
+  // Allowed to differ: each client's note on where curl runs, and the directory copy's setup note
+  // (plugin/ ships without an MCP server, because the directory needs a fixed URL; claude-code/ has it).
   const skill = async (dir: string) =>
     (await readFile(`${dir}/skills/publish-website/SKILL.md`, "utf8"))
       .split("\n\n")
-      .filter((p) => !/^(On claude\.ai|Run `curl`)/.test(p));
-  for (const dir of ["antigravity", "cursor"])
-    assert.deepEqual(await skill(dir), await skill("plugin"), dir);
+      .filter(
+        (p) => !/^(On claude\.ai|Run `curl`|If none of these tools)/.test(p),
+      );
+  for (const dir of ["antigravity", "cursor", "plugin"])
+    assert.deepEqual(await skill(dir), await skill("claude-code"), dir);
+});
+
+test("the MCP Registry and Gemini entries describe the current release and per-user URLs", async () => {
+  const pkg = JSON.parse(await readFile("package.json", "utf8"));
+  const registry = JSON.parse(await readFile("server.json", "utf8"));
+  assert.equal(registry.version, pkg.version);
+  const [remote] = registry.remotes;
+  // Filling the template must give the address the installer creates for every Publisher.
+  const url = remote.url.replace(/\{(\w+)\}/g, (_: string, name: string) => {
+    assert.ok(remote.variables[name]?.isRequired, name);
+    return remote.variables[name].placeholder;
+  });
+  assert.match(
+    url,
+    /^https:\/\/publisher-[0-9a-f]{8}\.[a-z0-9-]+\.workers\.dev\/mcp$/,
+  );
+  const gemini = JSON.parse(await readFile("gemini-extension.json", "utf8"));
+  assert.equal(gemini.mcpServers.publisher.httpUrl, "${PUBLISHER_URL}");
+  assert.ok(gemini.settings.some((s: any) => s.envVar === "PUBLISHER_URL"));
+});
+
+test("the Claude Directory plugin (plugin/) brings no MCP server, so every address in it is fixed", async () => {
+  const dir = "plugin";
+  const manifest = JSON.parse(
+    await readFile(`${dir}/.claude-plugin/plugin.json`, "utf8"),
+  );
+  assert.equal(manifest.mcpServers, undefined);
+  assert.equal(manifest.userConfig, undefined);
+  await assert.rejects(readFile(`${dir}/.mcp.json`));
+  // The directory refuses text that tells users to add an undeclared server (no commands, installer or example MCP URLs),
+  // holds a plugin whose text names an image file (the icon included), and refuses advice to widen
+  // the sandbox, such as a wildcard host.
+  for (const file of ["README.md", "skills/publish-website/SKILL.md"])
+    assert.doesNotMatch(
+      await readFile(`${dir}/${file}`, "utf8"),
+      /mcp add|\/plugin install|publisher\.jumpermcp\.dev|publisher-[0-9a-f]|\.(png|jpe?g|svg|gif|webp)\b|\*\.[a-z0-9-]+\.[a-z]/i,
+      file,
+    );
+  const full = JSON.parse(
+    await readFile("claude-code/.claude-plugin/plugin.json", "utf8"),
+  );
+  assert.equal(manifest.name, full.name);
 });
