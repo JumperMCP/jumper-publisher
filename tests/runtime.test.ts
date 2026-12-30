@@ -82,16 +82,21 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
     r = await call("/icon.png", { method: "HEAD" });
     assert.equal(r.status, 200);
     assert.equal(r.headers.get("content-type"), "image/png");
-    r = await call("/.well-known/muse-challenge/abc_123-XYZ");
-    assert.equal(r.status, 200);
-    assert.equal(r.headers.get("content-type"), "text/plain; charset=utf-8");
-    assert.equal(
-      await r.text(),
-      "muse-challenge=c50b5b01c2f26cfbe18e998276c771ebdd4c967089f06cf06a54c7de4e5a79ec",
-    );
-    r = await call("/.well-known/muse-challenge/a/b");
-    assert.notEqual(r.status, 200);
-    await r.arrayBuffer();
+    for (const token of [
+      "c50b5b01c2f26cfbe18e998276c771ebdd4c967089f06cf06a54c7de4e5a79ec",
+      "d75c7dd2a3a91d26ee565ae614888f29f93f79b1360a07175816e56a9066270f",
+    ]) {
+      r = await call("/.well-known/muse-challenge/" + token);
+      assert.equal(r.status, 200);
+      assert.equal(r.headers.get("content-type"), "text/plain; charset=utf-8");
+      assert.equal(await r.text(), "muse-challenge=" + token);
+    }
+    // Tokens Muse did not issue to us must not verify.
+    for (const path of ["0".repeat(64), "abc_123-XYZ", "a/b"]) {
+      r = await call("/.well-known/muse-challenge/" + path);
+      assert.notEqual(r.status, 200, path);
+      await r.arrayBuffer();
+    }
     r = await call("/favicon.ico", { method: "POST" });
     assert.notEqual(r.status, 200);
     await r.arrayBuffer();

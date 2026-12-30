@@ -2,6 +2,7 @@
 
 - **Your version is always shown.** When a check finds nothing newer, the Updates panel now shows the version you run and "Up to date: this is the newest version". Before, it said only "Up to date", without the version.
 - **Checking shows that it ran.** The panel adds "Last checked" with the time, so each press of **Check for updates** visibly updates it.
+- **Directory check.** Publisher answers Meta Muse's second ownership check. It still answers only the checks issued to Jumper MCP, with one fixed public line each.
 
 Existing connections, websites and settings stay in place. No migration, credential, or origin changes.
 
