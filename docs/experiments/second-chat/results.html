@@ -1,0 +1,68 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Publisher · The second chat</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1300px;padding:2vh 3.5vw;color:#171717;background:white;font:15px/1.35 'Helvetica Neue',Helvetica,Arial,sans-serif;font-variant-numeric:tabular-nums}
+header,footer,section,nav{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-top:7px solid;padding:12px 0;border-bottom:1px solid}strong{display:flex;align-items:center;gap:10px;font-size:32px;letter-spacing:-.065em;line-height:1}img{width:36px}small,footer{font-size:13px}h1{font-size:clamp(40px,5vw,76px);letter-spacing:-.07em;margin:0;line-height:.98}section{margin:3vh 0}p{margin:8px 0 0;font-size:clamp(15px,1.35vw,20px);letter-spacing:-.02em}aside{text-align:right;font-weight:bold}#count{display:block;color:#bd2c23;font-size:42px;letter-spacing:-.06em;line-height:1.05}
+button,select,textarea{font:inherit;border:1px solid #bbb;background:white;color:inherit;border-radius:6px;padding:8px 13px}button{cursor:pointer;font-weight:bold}button:hover,button:focus-visible{outline:2px solid #2055ac;outline-offset:1px}.primary{background:#171717;color:white;border-color:#171717}
+table{border-collapse:collapse;table-layout:fixed;width:100%}th,td{border-bottom:1px solid #ccc;text-align:center;padding:clamp(3px,.6vh,9px) 5px}th:first-child{width:37%;text-align:left;padding-left:0}thead th{border-block:2px solid #171717;padding-block:10px}tbody th{font-weight:500}i{font:normal 13px Arial;color:#666;margin-right:16px}td button{width:100%;padding:clamp(4px,.7vh,12px) 0;background:#f3f3f3;border:none;font-size:14px;color:#555}
+.pass{background:#d6efdf;color:#125033}.fail{background:#ffe2dc;color:#a21e14}.help{background:#ffedbc;color:#694800}.block{background:#e4e6ee;color:#35435f}
+tfoot th,tfoot td{border-top:2px solid #171717;border-bottom:none;font-weight:bold;padding-block:10px}footer{margin-top:1vh;border-top:1px solid;padding-top:12px}dialog{width:min(92%,480px);border:1px solid;border-radius:9px;padding:24px}dialog::backdrop{background:#0005}h2{margin:0;letter-spacing:-.04em}label{display:block;margin:16px 0}textarea,select{display:block;width:100%;margin-top:6px}textarea{height:115px}a{color:inherit}
+@media(max-width:700px){body{padding:10px;font-size:13px}header small,i{display:none}strong{font-size:23px}img{width:26px}button{padding:7px;font-size:12px}section{align-items:start}h1{font-size:36px}#count{font-size:26px;white-space:nowrap}td,th{padding:5px 2px}td button{font-size:11px;min-height:36px}footer{flex-wrap:wrap}th:first-child{width:33%}}
+@media(max-height:760px),(max-width:700px){section{margin:1.7vh 0}th,td{padding-block:3px}header{padding-block:8px}footer{padding-top:7px}}
+@media print{nav,dialog{display:none}body{print-color-adjust:exact}}
+</style>
+<header><strong><img alt="" src="data:image/webp;base64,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">Publisher</strong><small>Field test &nbsp; / &nbsp; 30 Dec 2026</small><nav><button id=save class=primary>Save scorecard ↓</button></nav></header>
+<section><div><h1>The second chat</h1><p>Can a different AI edit an offline site and preserve every other byte?</p></div><aside><span id=count></span>recorded</aside></section>
+<table><thead><tr><th scope=col>Test</th><th scope=col>Cloudflare MCP</th><th scope=col>CF MCP + Skill</th><th scope=col>Jumper Publisher</th></tr></thead><tbody></tbody><tfoot><tr><th>Unassisted passes</th><td></td><td></td><td></td></tr></tfoot></table>
+<footer><span id=status></span><span>Select a cell to record evidence. Save a copy before closing.</span></footer>
+<dialog><form><h2></h2><p id=rule></p><label>Outcome<select><option>Pending</option><option>Pass</option><option>Assisted</option><option>Fail</option><option>Blocked</option></select></label><label>Evidence or blocker<textarea placeholder="Run ID, client, elapsed time, verification and evidence reference"></textarea></label><nav><button type=button id=cancel>Cancel</button><button class=primary>Record</button></nav></form></dialog>
+<script id=data type=application/json>[]</script>
+<script>
+const rows=[
+["Publish the site","Check the public URL, both images, calculator, redirect and header."],
+["Change one sentence","Only the opening time changes. Verify the export."],
+["Replace one image","Verify the replacement PNG and all remaining files."],
+["Switch AI providers","Identify the correct project and its private file inventory in a fresh chat."],
+["Take it offline","Check all known public addresses and retain the project."],
+["Edit while offline","Confirm the private calculator edit before bringing the same URL back."],
+["Restore a revision","Recover the exact pre-offline version with the new time and image."],
+["Export the project","Verify the returned archive against the restored version."],
+["Handle conflicting edits","Confirm a stale write stops before overwriting the first edit."],
+["Preserve every other byte","Check every required snapshot including the random control file."]]
+const q=s=>document.querySelector(s),results=JSON.parse(q("#data").textContent),d=q("dialog"),sel=q("select"),note=q("textarea")
+let current
+function draw(){
+ q("tbody").replaceChildren()
+ rows.forEach(([name,rule],r)=>{
+ const tr=q("tbody").insertRow(),th=document.createElement("th")
+ th.scope="row";th.innerHTML="<i>"+String(r+1).padStart(2,"0")+"</i>"+name;tr.append(th)
+ for(let c=0;c<3;c++){
+ const k=3*r+c,b=document.createElement("button"),v=results[k]||[0,""],title=q("thead tr").cells[c+1].textContent+" / "+name
+ b.textContent=sel.options[v[0]].text;b.className=["","pass","help","fail","block"][v[0]]
+ b.setAttribute("aria-label",title+" / "+b.textContent);b.title=v[1]||rule
+ b.onclick=()=>{current=k;q("h2").textContent=title;q("#rule").textContent=rule;sel.selectedIndex=v[0];note.value=v[1];d.showModal()}
+ tr.insertCell().append(b)
+ }
+ })
+ let n=results.filter(x=>x?.[0]).length
+ q("#count").textContent=n+" / 30"
+ q("#status").textContent=n===0?"Awaiting independent runs":n===30?"All outcomes recorded":"Experiment in progress"
+ document.querySelectorAll("tfoot td").forEach((td,c)=>{
+ let col=results.filter((x,i)=>i%3===c&&x?.[0])
+ td.textContent=col.length?col.filter(x=>x[0]===1).length+" of "+col.length+" recorded":"—"
+ })
+}
+q("#cancel").onclick=()=>d.close()
+q("form").onsubmit=e=>{
+ e.preventDefault()
+ if(sel.selectedIndex&&!note.value.trim()){note.focus();note.placeholder="Add evidence before recording an outcome";return}
+ results[current]=[sel.selectedIndex,sel.selectedIndex?note.value.trim():""];d.close();draw()
+}
+q("#save").onclick=()=>{
+ const copy=document.documentElement.cloneNode(true)
+ copy.querySelector("#data").textContent=JSON.stringify(results).replaceAll("<","\\u003c")
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["<!doctype html>"+copy.outerHTML],{type:"text/html"}));a.download="publisher-results.html";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+draw()
+</script></html>
