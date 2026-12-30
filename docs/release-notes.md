@@ -1,3 +1,9 @@
+# 0.1.32 — Muse's connector review can sign in
+
+- **Muse's connector review can sign in.** Muse's review registers with `https://platform.muse.ai/oauth/credential-test/callback` and `https://muse.ai/api/hatch/oauth/callback`, which Publisher refused. Both are now built in, so an update enables them without editing Worker variables.
+
+Existing connections, websites and settings stay in place. No migration, credential, or origin changes.
+
 # 0.1.31 — Your version after checking for updates
 
 - **Your version is always shown.** When a check finds nothing newer, the Updates panel now shows the version you run and "Up to date: this is the newest version". Before, it said only "Up to date", without the version.
