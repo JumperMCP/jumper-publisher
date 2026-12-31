@@ -1,10 +1,4 @@
-import {
-  contentType,
-  isText,
-  safePath,
-  servingSettings,
-  warningsFor,
-} from "./files";
+import { contentType, isText, safePath, servingSettings } from "./files";
 import {
   LIMITS,
   Problem,
@@ -20,6 +14,8 @@ import {
   type StageInput,
   type Store,
 } from "./types";
+
+import { preflight } from "./preflight";
 
 export interface Version {
   number: number;
@@ -285,7 +281,7 @@ export class Projects {
       );
     const files: Record<string, FileEntry> = { ...parent?.files };
     const changed = new Map<string, Uint8Array>();
-    const warnings: string[] = [];
+
     const set = (raw: string, bytes: Uint8Array) => {
       const path = safePath(raw);
       requireThat(
@@ -365,19 +361,11 @@ export class Projects {
       const type = contentType(path);
       const hash = await sha256(bytes);
       if (isText(type)) {
-        let after: string;
         try {
-          after = decoder.decode(bytes);
+          decoder.decode(bytes);
         } catch {
           throw new Problem("invalid_text", "Text files must use UTF-8.");
         }
-        warnings.push(
-          ...warningsFor(
-            path,
-            files[path] ? decoder.decode(this.bytes(files[path])) : "",
-            after,
-          ),
-        );
       }
       files[path] = { hash, size: bytes.length, type };
     }
@@ -389,12 +377,6 @@ export class Projects {
       ]),
       files,
       input.read_receipts ?? [],
-    );
-    warnings.push(
-      ...unread.map(
-        (path) =>
-          `${path}: this may be an old copy that overwrites newer work. Read the current file with read_files. If newer work would be lost, redo the edit on the current file. If not, stage this candidate again with the read_receipt. If the file was removed or is not text, ask the user first.`,
-      ),
     );
     requireThat(
       files["index.html"],
@@ -413,6 +395,23 @@ export class Projects {
       (path) => decoder.decode(changed.get(path) ?? this.bytes(files[path])),
       input.spa,
       parent?.settings,
+    );
+    // Check the assembled site against the last publication. An unrelated
+    // follow-up edit must never clear a finding from a private parent draft.
+    const byHash = new Map(
+      [...changed].map(([path, bytes]) => [files[path].hash, bytes]),
+    );
+    const warnings = await preflight(
+      files,
+      settings,
+      project.head ? this.revision(project.head, project.id) : undefined,
+      (file) => byHash.get(file.hash) ?? this.bytes(file),
+    );
+    warnings.push(
+      ...unread.map(
+        (path) =>
+          `${path}: this may be an old copy that overwrites newer work. Read the current file with read_files. If newer work would be lost, redo the edit on the current file. If not, stage this candidate again with the read_receipt. If the file was removed or is not text, ask the user first.`,
+      ),
     );
     const revision: Revision = {
       id: crypto.randomUUID(),
@@ -463,10 +462,7 @@ export class Projects {
         "That hostname belongs to another project.",
         409,
       );
-      const unique = new Map(
-        [...changed].map(([path, bytes]) => [files[path].hash, bytes]),
-      );
-      const added = [...unique].filter(
+      const added = [...byHash].filter(
         ([hash]) => !this.store.get("blob:" + hash),
       );
       requireThat(
@@ -523,7 +519,7 @@ export class Projects {
     requireThat(
       !revision.warnings.length || acknowledgeWarnings,
       "review_required",
-      "Candidate remains private. Review its warnings, then explicitly acknowledge the intended rewrite.",
+      "This draft is private. Review the reported problems, then fix them or confirm this exact draft.",
       409,
     );
     requireThat(
@@ -557,7 +553,6 @@ export class Projects {
   async combined(
     input: StageInput,
     key: string,
-    acknowledge = false,
     imported = new Map<string, Uint8Array>(),
   ) {
     requireThat(
@@ -572,11 +567,9 @@ export class Projects {
       key,
       digest: await sha256(canonical({ input, hashes: hashes.sort() })),
     });
-    if (revision.warnings.length && !acknowledge)
+    if (revision.warnings.length)
       return { candidate: revision, state: "staged", review_required: true };
-    return this.result(
-      this.publish(revision.id, input.base_revision, acknowledge),
-    );
+    return this.result(this.publish(revision.id, input.base_revision));
   }
   result(op: Operation) {
     const p = this.project(op.project);
@@ -692,6 +685,92 @@ export class Projects {
     };
     this.store.put("revision:" + copy.id, copy);
     return this.result(this.publish(copy.id, base));
+  }
+  setExpiration(
+    id: string,
+    base: string,
+    expected: string | null,
+    at: string | null,
+  ) {
+    const p = this.project(id);
+    this.base(p, base);
+    requireThat(p.owned && p.live, "offline", "Choose a live website.", 409);
+    requireThat(
+      !this.active(p.id),
+      "busy",
+      "Another operation is running.",
+      409,
+    );
+    requireThat(
+      (p.expires_at ?? null) === expected,
+      "conflict",
+      "The deadline changed. Check the current schedule and try again.",
+      409,
+    );
+    if (at === null) delete p.expires_at;
+    else {
+      const day = at.slice(0, 10);
+      const ms = Date.parse(at);
+      requireThat(
+        /^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:0\d|1[0-3]):[0-5]\d|[+-]14:00)$/.test(
+          at,
+        ) &&
+          Number.isFinite(ms) &&
+          ms > this.now() &&
+          new Date(day + "T00:00:00Z").toISOString().startsWith(day),
+        "invalid_deadline",
+        "Choose a future date and time with a time zone.",
+      );
+      p.expires_at = new Date(ms).toISOString();
+    }
+    delete p.expiration_retry;
+    this.store.put("project:" + p.id, p);
+    return {
+      project: p.id,
+      url: this.url(p),
+      expires_at: p.expires_at ?? null,
+    };
+  }
+  // A single Durable Object alarm also drives deployments and maintenance.
+  // Busy projects already have a wake-up. Never spin on a past deadline.
+  nextExpiration(queueDue = false) {
+    let next = Infinity;
+    const busy = new Set(
+      this.store
+        .list<Operation>("operation:")
+        .map(([, op]) => op)
+        .filter((op) => op.state !== "failed" && op.state !== "published")
+        .map((op) => op.project),
+    );
+    for (const [, p] of this.store.list<Project>("project:")) {
+      if (!p.live || !p.expires_at || busy.has(p.id)) continue;
+      const due = Math.max(
+        Date.parse(p.expires_at),
+        p.expiration_retry?.at ?? 0,
+      );
+      if (queueDue && due <= this.now()) {
+        // Reuse a failed attempt so a revoked key cannot grow the activity log forever.
+        const retry =
+          p.expiration_retry &&
+          this.store.get<Operation>(
+            "operation:" + p.expiration_retry.operation,
+          );
+        if (
+          retry &&
+          retry.kind === "unpublish" &&
+          retry.state === "failed" &&
+          retry.project === p.id &&
+          retry.base === p.head
+        ) {
+          retry.state = "staged";
+          retry.created = this.now();
+          retry.attempts = 0;
+          delete retry.error;
+          this.store.put("operation:" + retry.id, retry);
+        } else this.request(p.id, p.head, "unpublish");
+      } else next = Math.min(next, due);
+    }
+    return next;
   }
   // Queues a change to a published website that creates no new version.
   request(

@@ -75,13 +75,17 @@ export function isText(type: string) {
 }
 export function warningsFor(path: string, before: string, after: string) {
   const result: string[] = [];
+  // Short fragments such as "rest unchanged" are ordinary prose unless
+  // isolated as an editing instruction. Keep explicit code omissions visible.
   const marker =
-    /(?:rest|remaining|existing|other)\s+(?:of\s+)?(?:the\s+)?(?:code|content|styles?|markup)?\s*(?:is\s+)?(?:unchanged|omitted)|\.\.\.\s*(?:same|unchanged)|TODO:\s*(?:insert|restore)/gi;
+    /\b(?:rest|remaining|existing|other)\s+(?:of\s+)?(?:the\s+)?(?:code|content|styles?|markup)\s+(?:is\s+)?(?:unchanged|omitted)\b|(?:^|<!--|\/\*|\/\/)[ \t]*(?:\.\.\.[ \t]*)?(?:rest (?:unchanged|omitted)|\.\.\. *(?:same|unchanged)|TODO: *(?:insert|restore))\b/gim;
   if ((after.match(marker)?.length ?? 0) > (before.match(marker)?.length ?? 0))
-    result.push(`${path}: a new possible elision marker needs review.`);
+    result.push(
+      `${path}: part of the file may have been left out. Check that the full content is here.`,
+    );
   if (before.length > 1000 && after.length < before.length * 0.5)
     result.push(
-      `${path}: file shrank by more than half; confirm this rewrite is intentional.`,
+      `${path}: the new file is less than half the previous size. Check for missing content.`,
     );
   return result;
 }

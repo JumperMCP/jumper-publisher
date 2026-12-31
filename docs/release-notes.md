@@ -1,3 +1,11 @@
+# 0.1.34 — See what changed, and protection from old copies
+
+- **Versions.** Manage now shows which version each change started from, which files were edited, added or removed, and when.
+- **Protection from old copies.** If an AI app replaces a file that has changed before without showing that it read the current one, the change stays private with a warning. This also covers ZIPs of an outdated folder.
+- **Security update.** Updated the Zod library, so oversized lists sent by an AI app are refused before they can use up memory.
+
+Existing connections, websites and settings stay in place. If your AI app keeps getting the old copy warning, refresh or reconnect Publisher in that app so it loads the updated tools. No migration, credential, or origin changes.
+
 # 0.1.33 — Clearer labels for AI apps
 
 - **Only public changes count as destructive.** Publisher tells AI apps that publishing, restoring a version and taking a website offline are destructive, because they change what is public. Staging files for a draft was labeled destructive too, so some apps asked for permission every time. Drafts, edits and uploads stay private until you publish.
@@ -23,9 +31,6 @@ Existing connections, websites and settings stay in place. No migration, credent
 - **Your Publisher's icon shows up.** Publisher now serves its icon at `/favicon.ico` and `/icon.png` without sign-in, so AI apps and directories can show it next to your connection. Before, the icon address asked for sign-in, so apps showed none.
 - **A clearer name.** Publisher introduces itself to AI apps as "Jumper Publisher" (it said "Personal Publisher"), with a link to its website. The name you gave a connection in your AI app stays as it is.
 - **Directory check.** Publisher answers Meta Muse's ownership check at `/.well-known/muse-challenge/…` with one fixed, public line of text. It reveals nothing about your Publisher or your websites.
-- **Versions.** Manage now shows which version each change started from, which files were edited, added or removed, and when.
-- **Protection from old copies.** If an AI app replaces a file that has changed before without showing that it read the current one, the change stays private with a warning. This also covers ZIPs of an outdated folder.
-- **Security update.** Updated the Zod library, so oversized lists sent by an AI app are refused before they can use up memory.
 
 Existing connections, websites and settings stay in place. No migration, credential, or origin changes.
 

@@ -71,6 +71,36 @@ function versionList([current, ...earlier]: Version[]) {
   return `<ul class="lines">${versionRow(current, true)}</ul>${earlier.length ? `<details class="small"><summary>Earlier versions (${earlier.length})</summary><ul class="lines">${earlier.map((v) => versionRow(v, false)).join("")}</ul></details>` : ""}`;
 }
 
+function deadline(p: Listed) {
+  if (!p.expires_at) return "";
+  if (p.expiration_retry) return "Takedown failed. Retrying automatically.";
+  if (Date.parse(p.expires_at) <= Date.now())
+    return "Takedown due. Check the public address.";
+  return `Offline from <time data-deadline datetime="${e(p.expires_at)}">${e(p.expires_at.slice(0, 16).replace("T", " "))} UTC</time>`;
+}
+function expiration(p: Listed, csrf: string) {
+  const target =
+    hidden("project", p.id) +
+    hidden("base", p.head) +
+    hidden("expected", p.expires_at ?? "");
+  const picker = form(
+    "/expiration",
+    csrf,
+    target +
+      `<div class="stack"><label for="end-${e(p.id)}">Take offline at <span data-zone>UTC</span></label><div class="inline"><input class="field" id="end-${e(p.id)}" type="datetime-local" name="local" required data-expiration="${e(p.expires_at ?? "")}"><button class="mini">Save</button></div></div>`,
+  );
+  const cancel = p.expires_at
+    ? form(
+        "/expiration",
+        csrf,
+        target +
+          hidden("at", "cancel") +
+          '<button class="mini">Keep online</button>',
+      )
+    : "";
+  return `<details><summary>${deadline(p) || "Schedule a time to go offline"}</summary><p class="small">Publisher turns off the workers.dev address and keeps your files. Edits keep this schedule.</p>${picker}${cancel}</details>`;
+}
+
 function siteDialog(
   p: Listed,
   versions: Version[],
@@ -137,7 +167,7 @@ function siteDialog(
     `<p>${p.live ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer">${e(host)}</a>` : `${e(host)} <span class="muted">is offline</span>`}</p>${
       working && working.state !== "published"
         ? `<p class="warning" role="status">${e(p.name)} ${happened(working)}. You can change it again in a moment.</p>`
-        : `${versionList(versions)}<ul class="lines">${actions}</ul><details class="danger"><summary>Delete for good…</summary><p>Removes “${e(p.name)}” and all its versions. This cannot be undone.${sites > 1 ? " Your other websites stay." : ""}</p>${form("/delete", csrf, hidden("project", p.id) + hidden("base", p.head) + `<div class="stack"><label for="sure-${e(p.id)}">Type delete to confirm</label><div class="inline"><input id="sure-${e(p.id)}" class="field" name="confirmation" required autocomplete="off" autocapitalize="off" pattern="\\s*[Dd][Ee][Ll][Ee][Tt][Ee]\\s*" title="Type the word delete"><button class="button">Delete for good</button></div></div>`)}</details>`
+        : `${versionList(versions)}<ul class="lines">${actions}</ul>${p.live ? expiration(p, csrf) : ""}<details class="danger"><summary>Delete for good…</summary><p>Removes “${e(p.name)}” and all its versions. This cannot be undone.${sites > 1 ? " Your other websites stay." : ""}</p>${form("/delete", csrf, hidden("project", p.id) + hidden("base", p.head) + `<div class="stack"><label for="sure-${e(p.id)}">Type delete to confirm</label><div class="inline"><input id="sure-${e(p.id)}" class="field" name="confirmation" required autocomplete="off" autocapitalize="off" pattern="\\s*[Dd][Ee][Ll][Ee][Tt][Ee]\\s*" title="Type the word delete"><button class="button">Delete for good</button></div></div>`)}</details>`
     }`,
   );
 }
@@ -190,7 +220,7 @@ export function dashboard(input: {
           : p.head
             ? "Offline, only you can see it"
             : "Not online yet";
-      return `<li><span aria-hidden="true" class="dot ${op ? "now" : p.live ? "" : "off"}"></span><div>${p.live ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer" title="${e(p.name)} (${e(new URL(p.url).hostname)})">${e(p.name)}</a>` : `<strong>${e(p.name)}</strong>`}${note ? `<small>${e(note)}</small>` : ""}</div>${opens("site-" + p.id, "Manage", "Manage " + p.name)}</li>`;
+      return `<li><span aria-hidden="true" class="dot ${op ? "now" : p.live ? "" : "off"}"></span><div>${p.live ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer" title="${e(p.name)} (${e(new URL(p.url).hostname)})">${e(p.name)}</a>` : `<strong>${e(p.name)}</strong>`}${note ? `<small>${e(note)}</small>` : p.live && p.expires_at ? `<small>${deadline(p)}</small>` : ""}</div>${opens("site-" + p.id, "Manage", "Manage " + p.name)}</li>`;
     })
     .join("");
   const inbox = (input.invitations ?? [])

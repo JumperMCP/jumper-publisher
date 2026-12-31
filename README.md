@@ -77,6 +77,16 @@ Prompt away to create new websites. Reference your Publisher plugin to have the 
 
 Your Publisher cockpit lists every site. From there you can undo the last change, take a site offline and put it back online, export, delete, and update the Publisher itself. If the agent tries to rewrite far more or far less than you asked for (the classic "rest of the code unchanged"), Publisher flags it instead of publishing. Multiple chats editing the same site can't silently overwrite each other (use case: project open in phone session as well as desktop session).
 
+### Take a site offline automatically
+
+Ask your AI, *“Take the party invitation offline on January 3 at 8 pm New York time.”* Or open **Manage → Schedule a time to go offline** in your Cockpit. Check the displayed time. You can change it or select **Keep online** before takedown begins.
+
+Sites stay online by default. Edits and undo keep the deadline. Publisher uses its existing background alarm to turn off the managed workers.dev address, even after the chat closes. It keeps your files and history. **Put back online** gives the site a fresh start without the previous deadline.
+
+Allow time for Cloudflare to apply the change. Publisher retries failures and shows overdue takedowns in the Cockpit. Check any custom domains or routes you configured separately. Use access controls for sensitive material.
+
+For agents, call `get_project` after publication and then `set_expiration` with the project ID, current head as `base_revision`, current `expires_at` as `expected` (null if absent), and a future ISO timestamp including a UTC offset as `at`. Set `at` to null to cancel. Reread after a conflict.
+
 --- 
 
 ## Installation details, per agent
@@ -93,7 +103,7 @@ The description above and the "daily use" video refer to chatgpt.com. Jumper Pub
 ### Claude
 
 - Either: **Add Connector:** At [claude.ai](https://claude.ai), open **Settings → Connectors → Add custom connector** and paste the MCP URL from your Publisher's **Your AI apps** panel. Claude signs in through claude.ai and registers with a client secret. The connector is now also available in Claude Desktop, mobile and Claude Code.
-- Or: Install the "Jumper Publisher" plugin via the official Claude Directory (submitted, approval pending).
+- Plus, optionally: **Skill from the Claude Directory:** Add the ["Jumper Publisher" plugin](https://claude.ai/customize/plugins/id/6d1f0ebe-7960-4720-abda-e34ed8886194%40anthropic-plugin-directory?via=directory) in claude.ai under **Customize → Plugins**. It adds the `publish-website` Skill (publishing, editing, uploads, undo) to chat, Cowork and Claude Code, but no connection: add the connector above first. The directory doesn't accept per-user addresses, so the plugin can't bring your Publisher's URL along.
 - Or: **Claude Code CLI with its own connection:** Instead of using claude.ai to create a Connector, you can sign in through `localhost` on your computer: 
   1. Enable this in your Publisher cockpit: **Settings → AI apps on this computer**. Any program on your computer can ask for access. Approve only sign-ins you just started. Then:
   1. Install the plugin. It adds the connection plus a Skill for publishing, editing, uploads and undo. Paste in your Claude Code CLI: `/plugin install jumper-publisher --marketplace JumperMCP/jumper-publisher`(paste your MCP URL when asked). Then:
@@ -311,6 +321,16 @@ MCP and the owner UI share one [project layer](src/projects.ts). [Storage](src/s
 ## Updates and supply chain
 
 [Releases](src/releases.ts) are checked against an Ed25519 trust root, module checksums, compatibility, migration tag and class identity. [Owner-approved updates](src/updates.ts) persist before upload, re-verify the stored bundle, keep bindings and secrets, never replay creation migrations, and leave site content alone. The updater currently accepts schema/tag v1 only. Releases require a clean committed source tree, with pinned and locked dependencies. The release signer and installer remain trusted parties. A valid signature doesn't prove safety or what a hosted installer deployed; compare deployed modules with the numbered release, or have an agent audit the source before installing. Code rollback doesn't undo database changes, so keep a known-good release.
+
+## Before a site goes public
+
+Publisher checks each new draft inside your installation. A birthday invitation with a date, venue, telephone number, email address and RSVP link can go straight through. If a photo includes the location where it was taken, Publisher keeps the draft private and suggests using a copy with the location removed. The original file stays intact.
+
+- **Privacy.** Checks look for selected private key and token formats and pairs of location coordinates in JPEG, PNG and WebP EXIF metadata. Warnings leave out the matched values. Public browser keys, ordinary contact details and camera dates alone pass.
+- **Page content.** Publisher compares literal local file links against the assembled site. It looks for specific unfinished instructions and simple reply forms without a destination. It skips ambiguous cases including scripted forms and links affected by a base URL. External destinations and dynamic behavior stay outside this check.
+- **Edits.** Publisher compares against the published copy, so an unrelated edit cannot clear an unresolved warning in a draft. Removing a file triggers another check of the remaining pages. Previously approved unchanged photos keep their approval.
+
+Fix the problem in the private draft and try again. For an intentional exception, review the exact candidate and publish that ID with `acknowledge_warnings`. A combined upload and publish request always returns a flagged draft for review first. Existing snapshots remain available for undo. These targeted checks can miss sensitive material. Publish only files intended for public access.
 
 ## Operation states worth knowing
 
