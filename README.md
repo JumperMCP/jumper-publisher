@@ -187,12 +187,16 @@ VS Code and other clients that read the **Official MCP Registry**, fill from you
 
 ## Invite someone to help
 
-Need someone to check the time on a birthday invitation? They can suggest a correction in their browser. You decide what goes live.
+Robin knows when swimming practice ends. You want to know whether the birthday party starts too early.
 
-1. Open **Manage → Invite** on a live site. Pick the page, enter their name and select **Create invitation**. Copy the link into your usual conversation.
-2. They open it and send you the short code on their screen. Check that the codes match and that the reply came from the person you invited. Then choose **Allow**. If someone else opened it, choose **Stop sharing** and start again.
-3. They edit the wording, review the changes and choose **Send for review**. Their access ends immediately. They can send you the review link or you can open **Review changes** in the Cockpit.
-4. Compare the wording and choose **Publish change** or **Decline**. After publication, **Manage → Undo** brings back the previous version.
+1. Open **Manage → Invite** on a live site. Choose the page, enter Robin’s name and ask “Could you check the time?” Select **Create invitation** and copy the link into your usual conversation.
+2. Robin opens it in a browser and sends back a short code. Check that the codes match and that the reply came from Robin. Choose **Allow**. If someone else opened it, choose **Stop sharing** and start again.
+3. Robin can tap **Looks good**, choose **Something’s wrong** to leave a note, or tap a specific passage to comment on it. Sending a reply closes access.
+4. Open **Read reply** in the Cockpit or ask your connected AI “What did Robin say about the party?” You can discuss a change before deciding what to publish. **Dismiss reply** removes the answer from Publisher.
+
+If Robin already knows the right wording, **Suggest wording** opens the text editor. Robin reviews the changes and chooses **Send for review**. You see the exact changes in the Cockpit and choose **Publish change** or **Decline**. After publication, **Manage → Undo** brings back the previous version.
+
+The owner’s read-only `read_feedback` tool returns the current reply for one project, including the question, selected passage if any, page version and submission time. It also distinguishes a pending invitation from wording changes awaiting review. Notes can contain up to 1,000 characters. The helper sees that your AI can read their reply. Your AI receives the content when it retrieves the reply. Dismissing it leaves any copies in existing chats.
 
 Creating the first invitation opts you in. You can turn off invitations in Settings. Unused links last a day. You have 15 minutes to compare codes. A paired invitation ends after seven days, including review time. A new version, taking the site offline or resetting owner access closes the invitation.
 

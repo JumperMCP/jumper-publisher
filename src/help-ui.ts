@@ -18,6 +18,24 @@ const js = `(()=>{
    try{await navigator.clipboard.writeText(field.value??field.textContent);b.textContent="Copied"}catch{if(field.select)field.select();else getSelection().selectAllChildren(field);b.textContent="Select and copy"}
  };
  for(const t of document.querySelectorAll("time"))t.textContent=new Date(t.dateTime).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+ const reply=document.querySelector("#reply");
+ const note=document.querySelector("#comment");
+ const choices=document.querySelector("#answers");
+ const editor=document.querySelector("#corrections");
+ if(reply){
+   const open=(id)=>{
+     if(id)reply.elements.passage.value=id;
+     choices.hidden=editor.hidden=true;reply.hidden=false;
+     note.focus();
+   };
+   document.querySelector("#problem").onclick=()=>open("");
+   for(const b of document.querySelectorAll("[data-passage]"))b.onclick=()=>open(b.dataset.passage);
+   document.querySelector("#cancel-note").onclick=()=>{
+     reply.hidden=true;choices.hidden=editor.hidden=false;
+     reply.reset();
+   };
+   editor.ontoggle=()=>{choices.hidden=document.querySelector("#excerpts").hidden=editor.open};
+ }
  const fields=[...document.querySelectorAll("textarea[data-text]")];
  const button=document.querySelector("[data-preview]");
  function update(){
@@ -65,6 +83,10 @@ export function screen(
  main{padding:clamp(12px,4vh,40px) 0;overflow-wrap:anywhere}
  h1{line-height:1;letter-spacing:-.055em;font-size:clamp(34px,5vw,54px)}
  main>*+*,form>*+*,details>*+*{margin-top:16px}
+ .extract{margin-top:8px;display:block;text-align:left;white-space:pre-wrap;width:100%;background:white;color:inherit;font:inherit;overflow-wrap:anywhere;border:1px solid #ddd;border-radius:8px;padding:12px;cursor:pointer}
+ .extract:hover,.extract:focus-visible{border-color:#00e}
+ #reply select{width:100%;min-width:0;text-overflow:ellipsis}
+ #answers .actions form{margin:0}#answers .button{margin:0}
  .pair{background:#f4f4f4;padding:20px;font-size:clamp(22px,4vw,34px);font-weight:700;letter-spacing:-.025em;border-radius:8px}
  .change{border:1px solid #ccc;border-radius:8px;padding:16px;white-space:pre-wrap}
  .change small{display:block;color:#595959;font-weight:bold}
@@ -79,7 +101,7 @@ export function screen(
  @media(max-width:650px){.sheet{padding:12px 16px}.masthead{display:flex;justify-content:space-between}.masthead small{font-size:12px}.inline{flex-wrap:wrap}.inline .field{min-width:120px}}
  `,
     script: js,
-    masthead: "<small>Page corrections</small>",
+    masthead: "<small>Page review</small>",
     main: `<h1>${e(title)}</h1>${body}`,
     footer: "The site owner decides what goes live.",
     csp: "img-src data:; form-action 'self'",
@@ -191,7 +213,7 @@ export async function ownerHelp(
       "Invite someone to help",
       `<p>For <strong>${e(p.name)} / ${e(path)}</strong></p>${choose}` +
         (parts.length
-          ? `<p>They can suggest one batch of corrections. You review every change. They can keep any text they see or share it with their AI.</p>
+          ? `<p>They can leave feedback or suggest wording. You decide what goes live. Your connected AI can read their feedback when you ask. They can share the text they see with their AI.</p>
       <details><summary>See exactly what they can edit (${parts.length})</summary>${parts.map((x) => "<p>" + e(x.text) + "</p>").join("")}</details>` +
             control(
               csrf,
@@ -201,7 +223,7 @@ export async function ownerHelp(
               hidden("project", project) +
                 hidden("base", p.head) +
                 hidden("path", path) +
-                '<label>Their name<input class="field" name="name" maxlength="60" required autocomplete="off"></label><label>What needs fixing? (optional)<textarea class="field" name="note" maxlength="300"></textarea></label>',
+                '<label>Their name<input class="field" name="name" maxlength="60" required autocomplete="off"></label><label>What should they check? (optional)<textarea class="field" name="note" placeholder="Could you check the time?" maxlength="300"></textarea></label>',
               true,
             )
           : "<p>This page needs a different kind of edit. Try a page with plain paragraphs or headings.</p>") +
@@ -209,7 +231,14 @@ export async function ownerHelp(
     );
   }
   if (action === "cancel") {
-    inv.close(i, i.state === "review" ? "declined" : "cancelled");
+    inv.close(
+      i,
+      i.feedback
+        ? "dismissed"
+        : i.state === "review"
+          ? "declined"
+          : "cancelled",
+    );
     return redirect("/");
   }
   if (action === "publish") {
@@ -232,6 +261,25 @@ export async function ownerHelp(
     "cancel",
     i.state === "review" ? "Decline" : "Stop sharing",
   );
+  if (i.state === "review" && i.feedback) {
+    const reply = inv.readFeedback(i.project);
+    return screen(
+      i.name + "’s reply",
+      target(i) +
+        `<p>Sent ${time(i.submitted!)}</p>` +
+        (i.note
+          ? `<div class="change"><small>Your question</small>${e(i.note)}</div>`
+          : "") +
+        ("passage" in reply && reply.passage
+          ? `<div class="change"><small>On the page</small>${e(reply.passage.text)}</div>`
+          : "") +
+        `<div class="change"><small>${e(i.name)}</small>${i.feedback.answer === "looks_good" ? "Looks good" : e(i.feedback.comment)}</div>` +
+        "<p>Your site is unchanged. You can ask your connected AI about this reply until you dismiss it or the invitation ends.</p>" +
+        deadline(i) +
+        back +
+        control(csrf, i.id, "cancel", "Dismiss reply"),
+    );
+  }
   if (i.state === "review")
     return screen(
       "Review " + i.name + "’s changes",
@@ -267,7 +315,7 @@ export async function ownerHelp(
   return screen(
     "Waiting for " + i.name,
     target(i) +
-      "<p>Come back here to review their suggestion.</p>" +
+      "<p>Come back here to see their reply.</p>" +
       watch +
       deadline(i) +
       cancel +
@@ -329,8 +377,8 @@ export async function helperPage(
     );
     const csrf = randomToken();
     return screen(
-      "Help with a correction",
-      `<p>${e(new URL(i.url).hostname)} invites you to suggest text changes. Send the owner a short code first.</p>` +
+      "Could you check this?",
+      `<p>${e(new URL(i.url).hostname)} invites you to check a page. Send the owner a short code first.</p>` +
         form(
           "/help",
           csrf,
@@ -365,6 +413,19 @@ export async function helperPage(
     );
   }
   inv.editing(i.id);
+  if (action === "feedback") {
+    inv.respond(
+      i.id,
+      body!.get("answer") ?? "",
+      body!.get("comment") ?? "",
+      body!.get("passage") ?? "",
+    );
+    return screen(
+      "Thanks, you’re done.",
+      "<p>The owner has your reply. You can close this page.</p>",
+      { "Set-Cookie": cookie("", 0) },
+    );
+  }
   if (action === "send") {
     inv.submit(i.id, body!.get("digest") ?? "");
     return screen(
@@ -392,22 +453,38 @@ export async function helperPage(
         '<p><a href="/help">Keep editing</a></p>',
     );
   }
-  const fields = inv
-    .text(i)
+  const parts = inv.text(i);
+  const ask = i.digest
+    ? ""
+    : `
+    <div id="excerpts"><p>Open the page above or tap a passage below to leave a note.</p>
+    ${parts.map((x) => `<button class="extract" type="button" data-passage="${x.id}">${e(x.text)}</button>`).join("")}</div>
+    <p class="small">Your reply goes to the owner and can be read by their connected AI. Sending it ends your access.</p>
+    <div id="answers"><div class="actions">
+    ${form("/help", i.csrf!, hidden("action", "feedback") + hidden("answer", "looks_good") + '<button class="button">Looks good</button>')}
+    <button type="button" class="button line" id="problem">Something’s wrong</button></div></div>
+    <form id="reply" hidden method="post" action="/help">
+    ${hidden("csrf", i.csrf)}${hidden("action", "feedback")}${hidden("answer", "needs_work")}
+    <label>About<select class="field" name="passage"><option value="">The whole page</option>${parts.map((x) => `<option value="${x.id}">${e(x.text)}</option>`).join("")}</select></label>
+    <label>What did you notice?<textarea class="field" id="comment" name="comment" required maxlength="1000" placeholder="I thought we agreed on a later start."></textarea></label>
+    <div class="actions"><button class="button">Send note</button><button type="button" id="cancel-note" class="mini">Cancel</button></div></form>`;
+  const fields = parts
     .map(
       (p) =>
         `<label><span class="small muted" hidden>Before · ${e(p.text)}</span><textarea class="field" aria-label="Edit ${e(p.text.slice(0, 60))}" name="${p.id}" maxlength="2000" data-text="${e(p.text)}">${e(i.edits.find((x) => x.id === p.id)?.text ?? p.text)}</textarea></label>`,
     )
     .join("");
   return screen(
-    "Suggest a correction",
+    i.digest ? "Check your wording" : "Could you check this?",
     target(i) +
       (i.note
         ? `<div class="change"><small>Owner’s request</small>${e(i.note)}</div>`
         : "") +
+      ask +
+      `<details id="corrections" ${i.digest ? "open" : ""}><summary>Suggest wording</summary>` +
       (ai
         ? `<details><summary>Use my AI</summary><p>Add this connector in your AI app. Approve it here in this browser as ${e(i.name)}. Your AI can read this page’s text and suggest edits.</p>${copy(url.origin + "/help/mcp", "Copy address")}</details>`
         : "") +
-      `<p>Edit the words below. You can change up to five passages.</p><form id="edits" method="post" action="/help">${hidden("csrf", i.csrf)}${hidden("expected", i.digest ?? "")}${hidden("action", "preview")}${fields}<div class="bar"><p role="status"></p><button class="button" data-preview disabled>Review changes</button></div></form>`,
+      `<p>Edit the words below. You can change up to five passages.</p><form id="edits" method="post" action="/help">${hidden("csrf", i.csrf)}${hidden("expected", i.digest ?? "")}${hidden("action", "preview")}${fields}<div class="bar"><p role="status"></p><button class="button" data-preview disabled>Review changes</button></div></form></details>`,
   );
 }
