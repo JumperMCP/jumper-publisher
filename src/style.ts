@@ -158,6 +158,10 @@ progress::-moz-progress-bar{background:#171717}
 .notice .button{width:100%}
 .dialog{width:min(620px,calc(100% - 24px));max-height:96dvh;overflow:auto;margin:auto;border:0;border-top:7px solid #171717;border-radius:10px;padding:20px 28px 26px;background:#fff;color:#171717}
 .dialog[popover]:popover-open{display:grid;gap:14px}
+@media(min-width:901px) and (max-height:740px){
+.dialog[id^="site-"]:popover-open{width:min(720px,calc(100% - 24px));gap:7px;padding:12px 20px;font-size:14px;line-height:1.3}
+.dialog[id^="site-"] .lines>*{padding:3px 0}
+}
 .dialog::backdrop{background:#17171799}
 .dialog h2{font-size:30px;letter-spacing:-.045em;overflow-wrap:anywhere}
 .dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
