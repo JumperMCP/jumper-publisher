@@ -194,7 +194,11 @@ Robin knows when swimming practice ends. You want to know whether the birthday p
 3. Robin can tap **Looks good**, choose **Something’s wrong** to leave a note, or tap a specific passage to comment on it. Sending a reply closes access.
 4. Open **Read reply** in the Cockpit or ask your connected AI “What did Robin say about the party?” You can discuss a change before deciding what to publish. **Dismiss reply** removes the answer from Publisher.
 
-If Robin already knows the right wording, **Suggest wording** opens the text editor. Robin reviews the changes and chooses **Send for review**. You see the exact changes in the Cockpit and choose **Publish change** or **Decline**. After publication, **Manage → Undo** brings back the previous version.
+If Robin knows the right wording, tapping the words in the private preview and choosing **Suggest wording** opens just that passage. **Suggest several changes** opens the full list. Robin reviews the changes and chooses **Send for review**. You see the selected passage highlighted alongside the exact before and after wording and choose **Publish change** or **Decline**. After publication, **Manage → Undo** brings back the previous version.
+
+The preview follows the saved HTML version. If the page says “Sunday” twice, tapping the second occurrence keeps that selection even when the phone and desktop layouts differ. Each proposal goes through the same version and owner checks as the plain text editor.
+
+For new invitations, Publisher rebuilds a simplified layout from eligible passages, embedded styles, local stylesheets and small local pictures. The preview uses a script-free sandbox and a combined 384 KiB budget for linked files. External assets, controls and dynamic content can look different or be missing. **Show plain text** gives an alternative view. For a script-built page or a large file, Robin can open the live page and send a page note. The live site stays unchanged throughout the review.
 
 The owner’s read-only `read_feedback` tool returns the current reply for one project, including the question, selected passage if any, page version and submission time. It also distinguishes a pending invitation from wording changes awaiting review. Notes can contain up to 1,000 characters. The helper sees that your AI can read their reply. Your AI receives the content when it retrieves the reply. Dismissing it leaves any copies in existing chats.
 

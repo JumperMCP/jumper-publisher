@@ -7,7 +7,13 @@ const valid = (s: string) =>
 // Source offsets let identical paragraphs be corrected independently without
 // reserializing, formatting or executing any of the site's code.
 export function passages(html: string) {
-  const result: { id: string; text: string; start: number; end: number }[] = [];
+  const result: {
+    id: string;
+    text: string;
+    element: number;
+    start: number;
+    end: number;
+  }[] = [];
   function visit(n: DefaultTreeAdapterMap["node"], depth: number) {
     if (depth > 64 || result.length >= 100) return;
     if ("tagName" in n) {
@@ -52,6 +58,7 @@ export function passages(html: string) {
         result.push({
           id: "t" + result.length,
           text,
+          element: n.sourceCodeLocation!.startOffset,
           start: loc.startOffset + raw.length - raw.trimStart().length,
           end: loc.startOffset + raw.trimEnd().length,
         });

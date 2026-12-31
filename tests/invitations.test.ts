@@ -182,7 +182,11 @@ test("feedback is anchored to the exact passage and disappears when the page cha
   inv.respond(id, "needs_work", "Try later", "t2");
   const feedback = inv.readFeedback(p.id);
   assert.ok("passage" in feedback);
-  assert.deepEqual(feedback.passage, { id: "t2", text: "Noon" });
+  assert.deepEqual(feedback.passage, {
+    id: "t2",
+    text: "Noon",
+    occurrence: "2 of 2",
+  });
   assert.equal(feedback.request, "Fix time");
   assert.equal(feedback.comment, "Try later");
   projects.store.put("project:" + p.id, { ...p, head: "new" });
@@ -199,4 +203,48 @@ test("a comment cannot discard a pending edit and expired answers stay private",
   g.inv.respond(g.id, "needs_work", "Maybe later");
   g.tick(7 * 86400000);
   assert.deepEqual(g.inv.readFeedback(g.p.id), { status: "none" });
+});
+
+test("script-only sites get a page note without guessing a source location", async () => {
+  const projects = new Projects(new TestStore(), "family");
+  const rev = await projects.stage({
+    name: "app",
+    base_revision: null,
+    files: {
+      "index.html": '<div id="app"></div><script>loadCalendar()</script>',
+      "large.html": "<p>" + "x".repeat(131072) + "</p>",
+    },
+  });
+  const p = projects.project(rev.project);
+  projects.store.put("project:" + p.id, {
+    ...p,
+    owned: true,
+    live: rev.id,
+    head: rev.id,
+    history: [rev.id],
+  });
+  const inv = new Invitations(projects, () => "epoch");
+  for (const path of ["index.html", "large.html"]) {
+    const { invite, token } = await inv.create(
+      p.id,
+      rev.id,
+      path,
+      "Robin",
+      "Check the time",
+      true,
+    );
+    const waiting = await inv.claim(invite.id, token);
+    inv.allow(invite.id, inv.get(invite.id).phrase!);
+    await inv.rotate(waiting);
+    assert.deepEqual(inv.text(invite), []);
+    assert.throws(() => inv.respond(invite.id, "needs_work", "Later", "t0"));
+    await assert.rejects(
+      inv.propose(invite.id, [{ id: "t0", text: "Later" }], ""),
+    );
+    inv.respond(invite.id, "needs_work", "Check Sunday");
+    const result = inv.readFeedback(p.id);
+    assert.equal(result.status, "needs_work");
+    assert.ok(!("passage" in result));
+    inv.close(inv.get(invite.id), "dismissed");
+  }
 });

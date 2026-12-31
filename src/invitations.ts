@@ -15,6 +15,7 @@ export interface Invitation {
   epoch: string;
   expires: number;
   state: "sent" | "waiting" | "allowed" | "editing" | "review";
+  visual?: boolean;
   secret?: string;
   phrase?: string;
   session?: string;
@@ -108,7 +109,7 @@ export class Invitations {
       409,
     );
     return Object.entries(this.projects.revision(p.live, p.id).files)
-      .filter(([path, f]) => path.endsWith(".html") && f.size <= 131072)
+      .filter(([path]) => path.endsWith(".html"))
       .map(([path]) => path)
       .sort((a, b) => Number(b === "index.html") - Number(a === "index.html"));
   }
@@ -123,8 +124,32 @@ export class Invitations {
       this.projects.bytes(f),
     );
   }
+  reviewSource(i: Pick<Invitation, "base" | "project" | "path">) {
+    const f = this.projects.revision(i.base, i.project).files[i.path];
+    if (!f || f.size > 131072) return "";
+    try {
+      return this.source(i);
+    } catch (error) {
+      if (error instanceof TypeError) return "";
+      throw error;
+    }
+  }
   text(i: Invitation) {
-    return passages(this.source(i)).map(({ id, text }) => ({ id, text }));
+    const parts = passages(this.reviewSource(i));
+    const counts = new Map<string, number>();
+    for (const part of parts)
+      counts.set(part.text, (counts.get(part.text) ?? 0) + 1);
+    const seen = new Map<string, number>();
+    return parts.map(({ id, text }) => {
+      const total = counts.get(text)!;
+      const index = (seen.get(text) ?? 0) + 1;
+      seen.set(text, index);
+      return {
+        id,
+        text,
+        ...(total > 1 ? { occurrence: index + " of " + total } : {}),
+      };
+    });
   }
   async create(
     project: string,
@@ -132,6 +157,7 @@ export class Invitations {
     path: string,
     name: string,
     note: string,
+    visual = false,
   ) {
     this.collect();
     requireThat(
@@ -170,6 +196,7 @@ export class Invitations {
       project,
       base,
       path,
+      visual,
       name: name.trim(),
       note: note.trim(),
       url: new URL(
@@ -182,7 +209,7 @@ export class Invitations {
       edits: [],
     };
     requireThat(
-      this.text(i).length,
+      visual || this.text(i).length,
       "unsupported",
       "This page needs a different kind of edit. Choose a page with plain paragraphs or headings.",
     );

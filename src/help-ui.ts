@@ -1,3 +1,4 @@
+import { preview } from "./help-preview";
 import { documentPage, escapeHtml as e, form, hidden } from "./ui";
 import { publisherMark } from "./owner-assets";
 import { ownerStyle } from "./style";
@@ -22,19 +23,78 @@ const js = `(()=>{
  const note=document.querySelector("#comment");
  const choices=document.querySelector("#answers");
  const editor=document.querySelector("#corrections");
+ const frame=document.querySelector("iframe[data-page]");
+ const excerpts=document.querySelector("#excerpts");
+ const nonce=document.currentScript.nonce;
+ const modal=document.querySelector("#response");
+ const replacement=document.querySelector("#replacement");
+ const change=document.querySelector("#replace");
+ const about=document.querySelector("#about");
+ const switchMode=(writing)=>{
+   reply.hidden=writing;change.hidden=!writing;
+   (writing?replacement:note).focus();
+ };
+ const open=(id)=>{
+   const f=id&&document.querySelector('#edits textarea[name="'+id+'"]');
+   reply.reset();change.reset();
+   reply.elements.passage.value=f?id:"";
+   about.textContent=f?(f.dataset.location||"")+f.dataset.text:"The whole page";
+   document.querySelector("#wording").hidden=!f;
+   replacement.name=f?id:"";
+   replacement.value=f?f.dataset.text:"";
+   replacement.dataset.original=replacement.value;
+   document.querySelector("#review-one").disabled=true;
+   modal.showModal();switchMode(false);
+ };
  if(reply){
-   const open=(id)=>{
-     if(id)reply.elements.passage.value=id;
-     choices.hidden=editor.hidden=true;reply.hidden=false;
-     note.focus();
-   };
    document.querySelector("#problem").onclick=()=>open("");
    for(const b of document.querySelectorAll("[data-passage]"))b.onclick=()=>open(b.dataset.passage);
-   document.querySelector("#cancel-note").onclick=()=>{
-     reply.hidden=true;choices.hidden=editor.hidden=false;
-     reply.reset();
+   document.querySelector("#cancel-note").onclick=()=>modal.close();
+   document.querySelector("#wording").onclick=()=>switchMode(true);
+   document.querySelector("#leave-note").onclick=()=>switchMode(false);
+   replacement.oninput=()=>{
+     document.querySelector("#review-one").disabled=!replacement.value.trim()||replacement.value.trim()===replacement.dataset.original;
    };
-   editor.ontoggle=()=>{choices.hidden=document.querySelector("#excerpts").hidden=editor.open};
+   if(editor)editor.ontoggle=()=>{
+     choices.hidden=editor.open;
+     if(excerpts)excerpts.hidden=editor.open;
+   };
+ }
+ if(frame){
+   frame.onload=()=>{
+     const doc=frame.contentDocument;
+     if(!doc)return;
+     const style=(text)=>{const tag=doc.createElement("style");tag.nonce=nonce;tag.textContent=text;doc.head.append(tag)};
+     style(frame.dataset.css);
+     style("html{overflow-wrap:anywhere}img{max-width:100%}*{animation:none!important;transition:none!important} [data-hit][role]{cursor:pointer!important} [data-hit][role]:hover,[data-hit]:focus-visible,[data-selected]{outline:3px solid #1462ee!important;outline-offset:2px!important;box-shadow:0 0 0 5px white!important}");
+     const items=[...doc.querySelectorAll("[data-hit]")];
+     frame.hidden=false;
+     const visible=items.filter(el=>el.getClientRects().length && getComputedStyle(el).visibility==="visible" && getComputedStyle(el).opacity!=="0");
+     if(!visible.length){
+       // A site may hide its text until its own scripts run. Keep the plain list usable.
+       frame.hidden=true;return;
+     }
+     const selected=visible.find(el=>el.hasAttribute("data-selected"));
+     if(!reply&&!selected){frame.hidden=true;return}
+     if(selected){
+       const rect=selected.getBoundingClientRect();
+       doc.documentElement.scrollTop=Math.max(0,rect.top-frame.clientHeight/3);
+       return;
+     }
+     if(!reply)return;
+     const pick=(target)=>{
+       const el=target.closest("[data-hit]");
+       open(el?.dataset.hit||"");
+     };
+     doc.addEventListener("click",e=>{e.preventDefault();pick(e.target)});
+     doc.addEventListener("keydown",e=>{
+       if((e.key==="Enter"||e.key===" ")&&e.target.closest("[data-hit]")){e.preventDefault();pick(e.target)}
+     });
+     document.querySelector("#plain").open=false;
+     document.querySelector("#plain summary").hidden=false;
+     document.querySelector("#guide").textContent="Tap the words you’d like to change.";
+   };
+   frame.srcdoc='<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; img-src data:; style-src &apos;nonce-'+nonce+'&apos;; base-uri &apos;none&apos;; form-action &apos;none&apos;">'+frame.dataset.page;
  }
  const fields=[...document.querySelectorAll("textarea[data-text]")];
  const button=document.querySelector("[data-preview]");
@@ -83,6 +143,14 @@ export function screen(
  main{padding:clamp(12px,4vh,40px) 0;overflow-wrap:anywhere}
  h1{line-height:1;letter-spacing:-.055em;font-size:clamp(34px,5vw,54px)}
  main>*+*,form>*+*,details>*+*{margin-top:16px}
+ iframe[data-page]{width:100%;height:clamp(260px,48dvh,590px);border:1px solid #bbb;border-radius:8px;background:white}
+ #response{width:min(460px,94vw);border:0;border-radius:12px;padding:20px;max-height:90dvh;overflow:auto}
+ #response::backdrop{background:#0007}
+ #response #about{max-height:22dvh;overflow:auto;overflow-wrap:anywhere}
+ #response .inline{justify-content:space-between}
+ #response textarea{min-height:112px}
+ #plain summary{font-size:14px;margin-top:8px}
+ #plain[open] summary{margin-bottom:8px}
  .extract{margin-top:8px;display:block;text-align:left;white-space:pre-wrap;width:100%;background:white;color:inherit;font:inherit;overflow-wrap:anywhere;border:1px solid #ddd;border-radius:8px;padding:12px;cursor:pointer}
  .extract:hover,.extract:focus-visible{border-color:#00e}
  #reply select{width:100%;min-width:0;text-overflow:ellipsis}
@@ -104,7 +172,9 @@ export function screen(
     masthead: "<small>Page review</small>",
     main: `<h1>${e(title)}</h1>${body}`,
     footer: "The site owner decides what goes live.",
-    csp: "img-src data:; form-action 'self'",
+    csp:
+      "img-src data:; form-action 'self'" +
+      (body.includes("<iframe ") ? "; frame-src 'self'" : ""),
     headers,
   });
   res.headers.set("Referrer-Policy", "same-origin");
@@ -129,14 +199,23 @@ const time = (ms: number) =>
   `<time datetime="${new Date(ms).toISOString()}">${e(new Date(ms).toUTCString())}</time>`;
 const deadline = (i: Invitation) =>
   `<p class="muted">Ends ${time(i.expires)}</p>`;
+const locationLabel = (part?: { occurrence?: string }) =>
+  part?.occurrence ? " · " + e(part.occurrence) : "";
 function comparison(inv: Invitations, i: Invitation) {
   const texts = inv.text(i);
-  return i.edits
-    .map(
-      (edit) =>
-        `<div class="change"><small>Before</small><div>${e(texts.find((p) => p.id === edit.id)!.text)}</div><small>After</small><div><strong>${e(edit.text)}</strong></div></div>`,
-    )
-    .join("");
+  return (
+    preview(
+      inv,
+      i,
+      i.edits.map((x) => x.id),
+    ) +
+    i.edits
+      .map(
+        (edit) =>
+          `<div class="change"><small>Before${locationLabel(texts.find((p) => p.id === edit.id))}</small><div>${e(texts.find((p) => p.id === edit.id)!.text)}</div><small>After</small><div><strong>${e(edit.text)}</strong></div></div>`,
+      )
+      .join("")
+  );
 }
 function control(
   csrf: string,
@@ -182,6 +261,7 @@ export async function ownerHelp(
       body!.get("path") ?? "",
       body!.get("name") ?? "",
       body!.get("note") ?? "",
+      body!.get("visual") === "1",
     );
     link = url.origin + "/help?id=" + invite.id + "#" + token;
   }
@@ -199,11 +279,11 @@ export async function ownerHelp(
     if (!pages.length)
       return screen(
         "Choose a different page",
-        "<p>Text suggestions work on small static HTML pages.</p>" + back,
+        "<p>Choose a published HTML page to request feedback.</p>" + back,
       );
     const path = url.searchParams.get("path") ?? pages[0];
     requireThat(pages.includes(path), "page", "Choose a listed page.");
-    const texts = inv.source({ project, base: p.head!, path });
+    const texts = inv.reviewSource({ project, base: p.head!, path });
     const parts = passages(texts);
     const choose =
       pages.length > 1
@@ -213,20 +293,22 @@ export async function ownerHelp(
       "Invite someone to help",
       `<p>For <strong>${e(p.name)} / ${e(path)}</strong></p>${choose}` +
         (parts.length
-          ? `<p>They can leave feedback or suggest wording. You decide what goes live. Your connected AI can read their feedback when you ask. They can share the text they see with their AI.</p>
-      <details><summary>See exactly what they can edit (${parts.length})</summary>${parts.map((x) => "<p>" + e(x.text) + "</p>").join("")}</details>` +
-            control(
-              csrf,
-              "",
-              "create",
-              "Create invitation",
-              hidden("project", project) +
-                hidden("base", p.head) +
-                hidden("path", path) +
-                '<label>Their name<input class="field" name="name" maxlength="60" required autocomplete="off"></label><label>What should they check? (optional)<textarea class="field" name="note" placeholder="Could you check the time?" maxlength="300"></textarea></label>',
-              true,
-            )
-          : "<p>This page needs a different kind of edit. Try a page with plain paragraphs or headings.</p>") +
+          ? `<p>They can leave feedback or suggest wording. Their preview includes these passages, page styles and small linked images. You decide what goes live.</p>
+      <details><summary>See exactly what they can edit (${parts.length})</summary>${parts.map((x) => "<p>" + e(x.text) + "</p>").join("")}</details>`
+          : "<p>They can open the live page and send you a note.</p>") +
+        "<p>Your connected AI can read their feedback when you ask. They can share what they see with their AI.</p>" +
+        control(
+          csrf,
+          "",
+          "create",
+          "Create invitation",
+          hidden("visual", "1") +
+            hidden("project", project) +
+            hidden("base", p.head) +
+            hidden("path", path) +
+            '<label>Their name<input class="field" name="name" maxlength="60" required autocomplete="off"></label><label>What should they check? (optional)<textarea class="field" name="note" placeholder="Could you check the time?" maxlength="300"></textarea></label>',
+          true,
+        ) +
         back,
     );
   }
@@ -271,7 +353,8 @@ export async function ownerHelp(
           ? `<div class="change"><small>Your question</small>${e(i.note)}</div>`
           : "") +
         ("passage" in reply && reply.passage
-          ? `<div class="change"><small>On the page</small>${e(reply.passage.text)}</div>`
+          ? preview(inv, i, [reply.passage.id]) +
+            `<div class="change"><small>On the page${locationLabel(reply.passage)}</small>${e(reply.passage.text)}</div>`
           : "") +
         `<div class="change"><small>${e(i.name)}</small>${i.feedback.answer === "looks_good" ? "Looks good" : e(i.feedback.comment)}</div>` +
         "<p>Your site is unchanged. You can ask your connected AI about this reply until you dismiss it or the invitation ends.</p>" +
@@ -457,21 +540,31 @@ export async function helperPage(
   const ask = i.digest
     ? ""
     : `
-    <div id="excerpts"><p>Open the page above or tap a passage below to leave a note.</p>
-    ${parts.map((x) => `<button class="extract" type="button" data-passage="${x.id}">${e(x.text)}</button>`).join("")}</div>
+    <div id="excerpts">${
+      parts.length
+        ? `<p id="guide">Tap a passage to leave a note.</p>${preview(inv, i)}
+    <details id="plain" open><summary hidden>Show plain text</summary>${parts.map((x) => `<button class="extract" type="button" data-passage="${x.id}">${e(x.text)}${locationLabel(x)}</button>`).join("")}</details>`
+        : "<p>Open the page above, then come back here to reply.</p>"
+    }</div>
     <p class="small">Your reply goes to the owner and can be read by their connected AI. Sending it ends your access.</p>
     <div id="answers"><div class="actions">
     ${form("/help", i.csrf!, hidden("action", "feedback") + hidden("answer", "looks_good") + '<button class="button">Looks good</button>')}
     <button type="button" class="button line" id="problem">Something’s wrong</button></div></div>
-    <form id="reply" hidden method="post" action="/help">
-    ${hidden("csrf", i.csrf)}${hidden("action", "feedback")}${hidden("answer", "needs_work")}
-    <label>About<select class="field" name="passage"><option value="">The whole page</option>${parts.map((x) => `<option value="${x.id}">${e(x.text)}</option>`).join("")}</select></label>
+    <dialog id="response" aria-label="Your reply">
+    <div class="inline"><strong>Your reply</strong><button type="button" id="cancel-note" class="mini">Cancel</button></div>
+    <div id="about" class="change"></div>
+    <form id="reply" method="post" action="/help">
+    ${hidden("csrf", i.csrf)}${hidden("action", "feedback")}${hidden("answer", "needs_work")}${hidden("passage", "")}
     <label>What did you notice?<textarea class="field" id="comment" name="comment" required maxlength="1000" placeholder="I thought we agreed on a later start."></textarea></label>
-    <div class="actions"><button class="button">Send note</button><button type="button" id="cancel-note" class="mini">Cancel</button></div></form>`;
+    <div class="actions"><button class="button">Send note</button><button type="button" id="wording" class="mini">Suggest wording</button></div></form>
+    <form id="replace" hidden method="post" action="/help">
+    ${hidden("csrf", i.csrf)}${hidden("action", "preview")}${hidden("expected", "")}
+    <label>Your wording<textarea class="field" id="replacement" required maxlength="2000"></textarea></label>
+    <div class="actions"><button class="button" id="review-one" disabled>Review change</button><button class="mini" type="button" id="leave-note">Leave a note</button></div></form></dialog>`;
   const fields = parts
     .map(
       (p) =>
-        `<label><span class="small muted" hidden>Before · ${e(p.text)}</span><textarea class="field" aria-label="Edit ${e(p.text.slice(0, 60))}" name="${p.id}" maxlength="2000" data-text="${e(p.text)}">${e(i.edits.find((x) => x.id === p.id)?.text ?? p.text)}</textarea></label>`,
+        `<label><span class="small muted" hidden>Before · ${e(p.text)}</span><textarea class="field" aria-label="Edit ${e(p.text.slice(0, 60))}" name="${p.id}" maxlength="2000" data-location="${p.occurrence ? e(p.occurrence) + " · " : ""}" data-text="${e(p.text)}">${e(i.edits.find((x) => x.id === p.id)?.text ?? p.text)}</textarea></label>`,
     )
     .join("");
   return screen(
@@ -481,10 +574,12 @@ export async function helperPage(
         ? `<div class="change"><small>Owner’s request</small>${e(i.note)}</div>`
         : "") +
       ask +
-      `<details id="corrections" ${i.digest ? "open" : ""}><summary>Suggest wording</summary>` +
-      (ai
-        ? `<details><summary>Use my AI</summary><p>Add this connector in your AI app. Approve it here in this browser as ${e(i.name)}. Your AI can read this page’s text and suggest edits.</p>${copy(url.origin + "/help/mcp", "Copy address")}</details>`
-        : "") +
-      `<p>Edit the words below. You can change up to five passages.</p><form id="edits" method="post" action="/help">${hidden("csrf", i.csrf)}${hidden("expected", i.digest ?? "")}${hidden("action", "preview")}${fields}<div class="bar"><p role="status"></p><button class="button" data-preview disabled>Review changes</button></div></form></details>`,
+      (parts.length
+        ? `<details id="corrections" ${i.digest ? "open" : ""}><summary>Suggest several changes</summary>` +
+          (ai
+            ? `<details><summary>Use my AI</summary><p>Add this connector in your AI app. Approve it here in this browser as ${e(i.name)}. Your AI can read this page’s text and suggest edits.</p>${copy(url.origin + "/help/mcp", "Copy address")}</details>`
+            : "") +
+          `<p>Edit the words below. You can change up to five passages.</p><form id="edits" method="post" action="/help">${hidden("csrf", i.csrf)}${hidden("expected", i.digest ?? "")}${hidden("action", "preview")}${fields}<div class="bar"><p role="status"></p><button class="button" data-preview disabled>Review changes</button></div></form></details>`
+        : ""),
   );
 }
