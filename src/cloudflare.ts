@@ -445,6 +445,7 @@ export class Publications {
           p.head = revision.id;
           p.live = revision.id;
           p.owned = true;
+          p.count = this.projects.count(p) + 1;
           p.history = [...p.history, revision.id].slice(-LIMITS.snapshots);
           store.put("project:" + p.id, p);
           op.state = "published";

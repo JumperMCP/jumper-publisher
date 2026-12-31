@@ -1,3 +1,4 @@
+import { helpEndpoint } from "./help-ai";
 import { provider } from "./oauth";
 import { Problem, publicError, type Env } from "./types";
 import { faviconIco, iconPng } from "./owner-assets";
@@ -57,8 +58,23 @@ export default {
       const origin = request.headers.get("origin");
       // /mcp authenticates with bearer tokens only, never cookies, so a foreign Origin can't ride
       // on the owner's session there. Some hosted clients send one from their servers (Muse).
-      if (origin && origin !== env.PUBLISHER_ORIGIN && url.pathname !== "/mcp")
+      if (
+        origin &&
+        origin !== env.PUBLISHER_ORIGIN &&
+        url.pathname !== "/mcp" &&
+        url.pathname !== "/help/mcp"
+      )
         return new Response("Unexpected origin", { status: 403 });
+      if (
+        [
+          "/help/mcp",
+          "/.well-known/oauth-protected-resource/help/mcp",
+          "/.well-known/oauth-authorization-server/help",
+          "/help/oauth/token",
+          "/help/oauth/register",
+        ].includes(url.pathname)
+      )
+        return await helpEndpoint(request, env, ctx);
       return await provider(env).fetch(request, env, ctx);
     } catch (error) {
       return Response.json(publicError(error), {

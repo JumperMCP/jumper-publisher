@@ -18,10 +18,10 @@ The user's Publisher runs in their own Cloudflare account. Its tools (`list_proj
 
 1. Find it with `list_projects`, matching the name, project ID or address the user gave. Never create a second project for a site that exists.
 2. Read the current files with `get_project` and `read_files` (or `search_files`) in this conversation, even if you edited the site before. Another chat or AI app may have changed it since.
-3. Make the smallest change that does what the user asked, with `edit_file` (exact replacements; each old string must match once). Rewrite a whole file only when most of it changes.
+3. Make the smallest change that does what the user asked, with `edit_file` (exact replacements; each old string must match once). Rewrite a whole file only when most of it changes, and send the `read_receipt` that `read_files` returned for the current file in `read_receipts`. The same goes for files in a ZIP or upload.
 4. Publish with `publish_project` and confirm with `get_operation`. The address stays the same.
 
-If Publisher answers with a conflict, the site changed underneath you: read it again and redo the edit on the new version. If it answers with a rewrite warning, show the user what would change and ask before acknowledging it. Never paper over a warning by resending files.
+If Publisher answers with a conflict, the site changed underneath you: read it again and redo the edit on the new version. If it answers with a rewrite warning, show the user what would change and ask before acknowledging it. If it warns about an old copy, read the current file and compare: redo the edit if newer work would be lost, otherwise stage the candidate again with the `read_receipt`. Never paper over a warning by resending files.
 
 ## Images, ZIPs and large files
 

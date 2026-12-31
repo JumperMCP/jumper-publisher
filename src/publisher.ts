@@ -1,3 +1,12 @@
+import { Invitations } from "./invitations";
+import { ownerHelp, helperPage, screen } from "./help-ui";
+import {
+  allowedHelpers,
+  helperHeader,
+  helperMcp,
+  helperConsent,
+  revokeHelpers,
+} from "./help-ai";
 import { dashboard } from "./dashboard";
 import { AuthorizationError } from "@cloudflare/workers-oauth-provider";
 import {
@@ -42,6 +51,7 @@ import { escapeHtml as e, form, hidden, page } from "./ui";
 export class Publisher extends DurableObject<Env> {
   private store: SqlStore;
   private projects: Projects;
+  private invites: Invitations;
   private auth: OwnerAuth;
   private credentials: Credentials;
   private cloudflare: Cloudflare;
@@ -64,6 +74,7 @@ export class Publisher extends DurableObject<Env> {
           JSON.parse(env.REQUIRED_CF_SCOPES ?? "[]"),
         ),
     );
+    this.invites = new Invitations(this.projects, () => this.auth.epoch());
     this.cloudflare = new Cloudflare(
       env.ACCOUNT_ID,
       env.INSTALLATION_ID,
@@ -79,7 +90,14 @@ export class Publisher extends DurableObject<Env> {
     this.queue = result.catch(() => {});
     return result;
   }
-  // RPC for the edge OAuth provider's registration check; not reachable over HTTP.
+  helperActive(id: string) {
+    try {
+      this.invites.editing(id);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   localSignInAllowed() {
     return (
       loopbackForced(this.env) ||
@@ -115,6 +133,8 @@ export class Publisher extends DurableObject<Env> {
   }
   // Signs out every AI app; used when the owner password changes or is recovered.
   private async revokeAllClients() {
+    this.invites.collect();
+    await revokeHelpers(this.invites, this.env);
     const oauth = oauthHelpers(this.env);
     let cursor: string | undefined;
     do {
@@ -141,6 +161,17 @@ export class Publisher extends DurableObject<Env> {
             ? { code: error.code, message: error.description }
             : publicError(error);
         const url = new URL(request.url);
+        if (
+          (url.pathname === "/help" || url.pathname === "/help/authorize") &&
+          request.headers.get("accept")?.includes("text/html")
+        ) {
+          return screen(
+            "Check your invitation",
+            `<p>${e(safe.message)}</p><p>Return to the browser where you accepted the link. If access has ended, the owner can send a new invitation.</p>`,
+            undefined,
+            status,
+          );
+        }
         const consentRetry =
           url.pathname === "/authorize" && request.method === "GET"
             ? `<p><a href="${e(url.pathname + url.search)}">Retry connecting your AI app</a></p><p>If this continues, go back to your AI app and start connecting again. Your Publisher password is fine.</p>`
@@ -166,6 +197,8 @@ export class Publisher extends DurableObject<Env> {
       } else
         for (const op of this.publications.pending())
           await this.publications.step(op.id);
+      this.invites.collect();
+      await revokeHelpers(this.invites, this.env);
       this.projects.collect();
       this.uploads.collect();
       for (const [key, record] of this.store.list<{ expires: number }>(
@@ -189,7 +222,10 @@ export class Publisher extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(next);
   }
   private async formData(request: Request) {
-    const bytes = await readBounded(request.body, 16384);
+    const bytes = await readBounded(
+      request.body,
+      new URL(request.url).pathname === "/help" ? 32768 : 16384,
+    );
     return new URLSearchParams(decoder.decode(bytes));
   }
   // Checks a publishing key against this installation's account, read-only, before storing it.
@@ -258,6 +294,58 @@ export class Publisher extends DurableObject<Env> {
         this.store.put("handoff-complete", true);
       }
       return Response.json({ complete: true });
+    }
+    if (path === "/help/mcp") {
+      const id = request.headers.get(helperHeader);
+      requireThat(
+        id && allowedHelpers(this.env).length,
+        "closed",
+        "This invitation has ended.",
+        403,
+      );
+      requireThat(request.method === "POST", "method", "Use POST.", 405);
+      const bytes = await readBounded(request.body, 32768);
+      const response = await helperMcp(
+        new Request(request, { body: bytes.buffer as ArrayBuffer }),
+        this.invites,
+        id,
+        this.env,
+      );
+      await this.schedule();
+      return response;
+    }
+    if (path === "/help" || path === "/help/authorize") {
+      requireThat(
+        ["GET", "POST"].includes(request.method),
+        "method",
+        "Use GET or POST.",
+        405,
+      );
+      const body =
+        request.method === "POST" ? await this.formData(request) : undefined;
+      if (path === "/help/authorize") {
+        requireThat(
+          allowedHelpers(this.env).length,
+          "closed",
+          "Use the browser editor.",
+          403,
+        );
+        return helperConsent(
+          this.invites,
+          request,
+          this.env,
+          body,
+          returnToClient,
+        );
+      }
+      const res = await helperPage(
+        this.invites,
+        request,
+        body,
+        !!allowedHelpers(this.env).length,
+      );
+      if (body) await this.schedule();
+      return res;
     }
     if (path === "/mcp") {
       requireThat(
@@ -363,7 +451,10 @@ export class Publisher extends DurableObject<Env> {
         throw error;
       }
       return this.redirect(
-        returnTo.startsWith("/authorize?") ? returnTo : "/",
+        returnTo.startsWith("/authorize?") ||
+          /^\/invitations\?id=[a-f0-9-]+$/.test(returnTo)
+          ? returnTo
+          : "/",
         sessionCookie(session.token),
       );
     }
@@ -371,14 +462,38 @@ export class Publisher extends DurableObject<Env> {
     try {
       session = await this.auth.session(request);
     } catch (error) {
-      if (request.method === "GET" && path === "/authorize")
+      if (
+        request.method === "GET" &&
+        (path === "/authorize" || path === "/invitations")
+      )
         return page(
-          "Sign in to connect your AI app.",
+          path === "/invitations"
+            ? "Sign in to review."
+            : "Sign in to connect your AI app.",
           ownerLogin(url.pathname + url.search),
         );
       if (request.method === "GET" && path === "/")
         return this.redirect("/login");
       throw error;
+    }
+    if (path === "/invitations") {
+      requireThat(
+        ["GET", "POST"].includes(request.method),
+        "method",
+        "Use GET or POST.",
+        405,
+      );
+      const body =
+        request.method === "POST" ? await this.formData(request) : undefined;
+      if (body)
+        await this.auth.mutate(
+          request,
+          this.env.PUBLISHER_ORIGIN,
+          body.get("csrf") ?? "",
+        );
+      const result = await ownerHelp(this.invites, url, session.csrf, body);
+      if (body) await this.schedule();
+      return result;
     }
     if (path === "/authorize") {
       const oauth = oauthHelpers(this.env);
@@ -566,6 +681,11 @@ export class Publisher extends DurableObject<Env> {
           version: this.env.RELEASE_VERSION,
           csrf: session.csrf,
           projects,
+          invitations: this.invites
+            .all()
+            .filter((i) => this.invites.current(i)),
+          helpEnabled: this.store.get<boolean>("help-enabled"),
+          versions: (p) => this.projects.versions(p),
           operations,
           connected: health.state === "connected",
           update,

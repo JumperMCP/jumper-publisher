@@ -93,7 +93,7 @@ The description above and the "daily use" video refer to chatgpt.com. Jumper Pub
 ### Claude
 
 - Either: **Add Connector:** At [claude.ai](https://claude.ai), open **Settings → Connectors → Add custom connector** and paste the MCP URL from your Publisher's **Your AI apps** panel. Claude signs in through claude.ai and registers with a client secret. The connector is now also available in Claude Desktop, mobile and Claude Code.
-- Or: Install the "Jumper Publisher" plugin via the official Claude Directory (submitted, approval pending).
+- Plus, optionally: **Skill from the Claude Directory:** Add the ["Jumper Publisher" plugin](https://claude.ai/customize/plugins/id/6d1f0ebe-7960-4720-abda-e34ed8886194%40anthropic-plugin-directory?via=directory) in claude.ai under **Customize → Plugins**. It adds the `publish-website` Skill (publishing, editing, uploads, undo) to chat, Cowork and Claude Code, but no connection: add the connector above first. The directory doesn't accept per-user addresses, so the plugin can't bring your Publisher's URL along.
 - Or: **Claude Code CLI with its own connection:** Instead of using claude.ai to create a Connector, you can sign in through `localhost` on your computer: 
   1. Enable this in your Publisher cockpit: **Settings → AI apps on this computer**. Any program on your computer can ask for access. Approve only sign-ins you just started. Then:
   1. Install the plugin. It adds the connection plus a Skill for publishing, editing, uploads and undo. Paste in your Claude Code CLI: `/plugin install jumper-publisher --marketplace JumperMCP/jumper-publisher`(paste your MCP URL when asked). Then:
@@ -174,6 +174,25 @@ VS Code and other clients that read the **Official MCP Registry**, fill from you
 
 
 --- 
+
+## Invite someone to help
+
+Need someone to check the time on a birthday invitation? They can suggest a correction in their browser. You decide what goes live.
+
+1. Open **Manage → Invite** on a live site. Pick the page, enter their name and select **Create invitation**. Copy the link into your usual conversation.
+2. They open it and send you the short code on their screen. Check that the codes match and that the reply came from the person you invited. Then choose **Allow**. If someone else opened it, choose **Stop sharing** and start again.
+3. They edit the wording, review the changes and choose **Send for review**. Their access ends immediately. They can send you the review link or you can open **Review changes** in the Cockpit.
+4. Compare the wording and choose **Publish change** or **Decline**. After publication, **Manage → Undo** brings back the previous version.
+
+Creating the first invitation opts you in. You can turn off invitations in Settings. Unused links last a day. You have 15 minutes to compare codes. A paired invitation ends after seven days, including review time. A new version, taking the site offline or resetting owner access closes the invitation.
+
+The pilot supports one invitation per site and one batch of up to five edits totaling 2,000 replacement characters. Publisher lists up to 100 plain headings and paragraphs on a static HTML page up to 128 KiB. Check **See exactly what they can edit** before sharing. The list comes from HTML, so styling or scripts may hide some passages on the live page. Helpers can keep text they see. Publisher keeps local invitation event records for 30 days.
+
+### Testing optional AI connections
+
+The browser works on its own. Helper AI connections start off. On a test installation, set the Worker variable `HELPER_AI` to `chatgpt` or `claude` to test each client separately. Both together use `chatgpt,claude`. The helper chooses **Use my AI**, adds the displayed `/help/mcp` address to their own account and approves in the browser where they accepted. This separate connection uses the `/help` issuer and the `suggest:write` scope. Keep invitation links in the original conversation.
+
+Before enabling a client for users, verify pairing, consent, submission and owner review with a real hosted account. Check that submission and cancellation stop both tool calls and token refresh. Record the plan, model, browser and setup time. If the app cannot open the paired browser, finish the correction in the browser form.
 
 ## What Publisher can host
 
@@ -283,7 +302,7 @@ Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 ## Data integrity
 
-MCP and the owner UI share one [project layer](src/projects.ts). [Storage](src/store.ts) keeps immutable SHA-256-addressed 512 KiB chunks; a revision captures files and serving settings together, and capacity is checked inside the transaction. Patches apply only if every old string matches exactly once. Candidate revisions stay private until published, and a combined stage-and-publish call is deduplicated by a payload-bound request key. [Publication](src/cloudflare.ts) is serialized per project, rechecks its base revision, uploads all assets before activating, records version and deployment IDs, resumes via Durable Object alarms (closing the chat doesn't cancel it), and reconciles lost activation responses rather than reporting false failures. Cleanup never touches the live publication, retained history, or active operations. Confirmed deletion removes the installation-owned deployment and its stored files. Export links are five-minute bearer links: anyone holding one can download until it expires.
+MCP and the owner UI share one [project layer](src/projects.ts). [Storage](src/store.ts) keeps immutable SHA-256-addressed 512 KiB chunks; a revision captures files and serving settings together, and capacity is checked inside the transaction. Patches apply only if every old string matches exactly once. A whole-file replacement that could be an old copy stays private with a warning until the sender returns the receipt from reading the current file, or acknowledges the warning. Candidate revisions stay private until published, and a combined stage-and-publish call is deduplicated by a payload-bound request key. [Publication](src/cloudflare.ts) is serialized per project, rechecks its base revision, uploads all assets before activating, records version and deployment IDs, resumes via Durable Object alarms (closing the chat doesn't cancel it), and reconciles lost activation responses rather than reporting false failures. Cleanup never touches the live publication, retained history, or active operations. Confirmed deletion removes the installation-owned deployment and its stored files. Export links are five-minute bearer links: anyone holding one can download until it expires.
 
 ## Updates and supply chain
 
@@ -302,6 +321,7 @@ Fix the problem in the private draft and try again. For an intentional exception
 ## Operation states worth knowing
 
 - **Conflict:** the project moved on; read the latest revision and stage the change against it.
+- **Old copy warning:** the file has changed before and the sender didn't show it read the current one; read it, then redo the edit or stage the candidate again with the `read_receipt`.
 - **Rewrite warning:** read the candidate and clarify intent before acknowledging. Bytes are never silently repaired.
 - **Authorization or rotation failure:** reconnect Cloudflare in the owner UI, keeping the original encryption key.
 - **Activated, awaiting reachability:** the deployment is live on Cloudflare's side; retry the address later.
