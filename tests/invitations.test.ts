@@ -152,3 +152,51 @@ test("stale review, declined suggestion and password recovery all leave producti
     assert.equal(projects.store.list("help-event:").length, 0);
   }
 });
+
+test("a check closes the browser and has no publishable digest", async () => {
+  const { inv, p, id, pair, projects } = await fixture();
+  const { browser } = await pair();
+  assert.equal(inv.readFeedback(p.id).status, "waiting");
+  inv.respond(id, "looks_good");
+  assert.equal(inv.readFeedback(p.id).status, "looks_good");
+  assert.equal(inv.readFeedback("different").status, "none");
+  await assert.rejects(inv.session(browser));
+  await assert.rejects(inv.publish(id, ""));
+  assert.throws(() => inv.respond(id, "needs_work", "again"));
+  assert.equal(projects.active(p.id), undefined);
+  inv.close(inv.get(id), "dismissed");
+  assert.equal(inv.readFeedback(p.id).status, "none");
+});
+test("feedback is anchored to the exact passage and disappears when the page changes", async () => {
+  const { inv, id, pair, p, projects } = await fixture();
+  await pair();
+  for (const args of [
+    ["needs_work", " "],
+    ["needs_work", "x".repeat(1001)],
+    ["needs_work", "wrong", "t42"],
+    ["looks_good", "wrong"],
+    ["publish", "now"],
+  ]) {
+    assert.throws(() => inv.respond(id, args[0], args[1], args[2]));
+  }
+  inv.respond(id, "needs_work", "Try later", "t2");
+  const feedback = inv.readFeedback(p.id);
+  assert.ok("passage" in feedback);
+  assert.deepEqual(feedback.passage, { id: "t2", text: "Noon" });
+  assert.equal(feedback.request, "Fix time");
+  assert.equal(feedback.comment, "Try later");
+  projects.store.put("project:" + p.id, { ...p, head: "new" });
+  assert.equal(inv.readFeedback(p.id).status, "none");
+});
+test("a comment cannot discard a pending edit and expired answers stay private", async () => {
+  const f = await fixture();
+  await f.pair();
+  await f.inv.propose(f.id, [{ id: "t1", text: "Later" }], "");
+  assert.throws(() => f.inv.respond(f.id, "looks_good"));
+  assert.equal(f.inv.readFeedback(f.p.id).status, "waiting");
+  const g = await fixture();
+  await g.pair();
+  g.inv.respond(g.id, "needs_work", "Maybe later");
+  g.tick(7 * 86400000);
+  assert.deepEqual(g.inv.readFeedback(g.p.id), { status: "none" });
+});

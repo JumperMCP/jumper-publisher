@@ -92,7 +92,7 @@ function siteDialog(
     p.live && sharing
       ? row(
           "Invite someone to help",
-          "Review their text changes before publishing.",
+          "Ask for a second opinion or a correction.",
           `<a class="mini" href="/invitations?project=${e(p.id)}">Invite</a>`,
         )
       : "",
@@ -196,7 +196,7 @@ export function dashboard(input: {
   const inbox = (input.invitations ?? [])
     .map(
       (i) =>
-        `<a href="/invitations?id=${e(i.id)}">${i.state === "review" ? "Review changes" : i.state === "waiting" ? "Check code" : "Invitation"} · ${e(i.name)}</a>`,
+        `<a href="/invitations?id=${e(i.id)}">${i.feedback ? "Read reply" : i.state === "review" ? "Review changes" : i.state === "waiting" ? "Check code" : "Invitation"} · ${e(i.name)}</a>`,
     )
     .join(" · ");
   const say = "Publish this page with Publisher.";

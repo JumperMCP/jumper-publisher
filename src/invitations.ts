@@ -22,6 +22,9 @@ export interface Invitation {
   edits: Edit[];
   digest?: string;
   submitted?: number;
+  feedback?:
+    | { answer: "looks_good" }
+    | { answer: "needs_work"; comment: string; passage?: string };
 }
 const key = (id: string) => "invite:" + id;
 export class Invitations {
@@ -312,18 +315,80 @@ export class Invitations {
       "Review the latest suggestion.",
       409,
     );
+    this.finish(i);
+  }
+  respond(id: string, answer: string, comment = "", passage = "") {
+    const i = this.editing(id);
+    requireThat(
+      !i.digest && !i.edits.length,
+      "conflict",
+      "You already have changes. Review those first.",
+      409,
+    );
+    comment = comment.trim();
+    if (answer === "looks_good") {
+      requireThat(!comment && !passage, "feedback", "Send your note instead.");
+      i.feedback = { answer };
+    } else {
+      requireThat(
+        answer === "needs_work" &&
+          comment &&
+          comment.length <= 1000 &&
+          !/[\x00-\x08\x0b\x0c\x0e-\x1f\u202a-\u202e\u2066-\u2069]/.test(
+            comment,
+          ),
+        "feedback",
+        "Write a short note of up to 1,000 characters.",
+      );
+      requireThat(
+        !passage || this.text(i).some((x) => x.id === passage),
+        "passage",
+        "Choose text from this page.",
+      );
+      i.feedback = { answer, comment, ...(passage ? { passage } : {}) };
+    }
+    this.finish(i);
+  }
+  // Only the authenticated owner can read a reply. Drafts stay in the paired browser workflow.
+  readFeedback(project: string) {
+    const i = this.all().find((x) => x.project === project && this.current(x));
+    if (!i) return { status: "none" };
+    if (i.state !== "review")
+      return { status: "waiting", helper: i.name, path: i.path };
+    if (!i.feedback)
+      return { status: "changes_for_review", helper: i.name, path: i.path };
+    const passage =
+      i.feedback.answer === "needs_work" ? i.feedback.passage : undefined;
+    return {
+      status: i.feedback.answer,
+      project,
+      base_revision: i.base,
+      path: i.path,
+      url: i.url,
+      helper: i.name,
+      request: i.note,
+      submitted_at: new Date(i.submitted!).toISOString(),
+      ...(i.feedback.answer === "needs_work"
+        ? { comment: i.feedback.comment }
+        : {}),
+      ...(passage
+        ? { passage: this.text(i).find((x) => x.id === passage) }
+        : {}),
+    };
+  }
+  private finish(i: Invitation) {
     i.state = "review";
     i.submitted = this.now();
     delete i.session;
     delete i.csrf;
-    this.store.put(key(id), i);
-    this.store.put("help-revoke:" + id, true);
-    this.log(i, "submitted", id);
+    this.store.put(key(i.id), i);
+    this.store.put("help-revoke:" + i.id, true);
+    this.log(i, i.feedback ? "feedback" : "submitted", i.id);
   }
   async publish(id: string, digest: string) {
     const i = this.get(id);
     requireThat(
-      i.state === "review" && i.digest && digest === i.digest,
+      i.state === "review" && !i.feedback && i.digest && digest === i.digest,
       "conflict",
       "Review the latest suggestion.",
       409,

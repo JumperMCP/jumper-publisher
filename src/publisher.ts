@@ -372,6 +372,7 @@ export class Publisher extends DurableObject<Env> {
         });
       }
       return handleMcp(request, {
+        invitations: this.invites,
         projects: this.projects,
         env: this.env,
         schedule: () => this.schedule(),
