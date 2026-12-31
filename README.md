@@ -93,7 +93,7 @@ The description above and the "daily use" video refer to chatgpt.com. Jumper Pub
 ### Claude
 
 - Either: **Add Connector:** At [claude.ai](https://claude.ai), open **Settings → Connectors → Add custom connector** and paste the MCP URL from your Publisher's **Your AI apps** panel. Claude signs in through claude.ai and registers with a client secret. The connector is now also available in Claude Desktop, mobile and Claude Code.
-- Or: Install the "Jumper Publisher" plugin via the official Claude Directory (submitted, approval pending).
+- Plus, optionally: **Skill from the Claude Directory:** Add the ["Jumper Publisher" plugin](https://claude.ai/customize/plugins/id/6d1f0ebe-7960-4720-abda-e34ed8886194%40anthropic-plugin-directory?via=directory) in claude.ai under **Customize → Plugins**. It adds the `publish-website` Skill (publishing, editing, uploads, undo) to chat, Cowork and Claude Code, but no connection: add the connector above first. The directory doesn't accept per-user addresses, so the plugin can't bring your Publisher's URL along.
 - Or: **Claude Code CLI with its own connection:** Instead of using claude.ai to create a Connector, you can sign in through `localhost` on your computer: 
   1. Enable this in your Publisher cockpit: **Settings → AI apps on this computer**. Any program on your computer can ask for access. Approve only sign-ins you just started. Then:
   1. Install the plugin. It adds the connection plus a Skill for publishing, editing, uploads and undo. Paste in your Claude Code CLI: `/plugin install jumper-publisher --marketplace JumperMCP/jumper-publisher`(paste your MCP URL when asked). Then:
