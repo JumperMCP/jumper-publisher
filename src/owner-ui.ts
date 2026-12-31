@@ -10,7 +10,11 @@ export function ownerSetup(origin: string, token: string, recovery: boolean) {
 export const setupHelp = `<h2>Good to know</h2><dl class="lines"><div><dt><strong>Is this a Jumper MCP account?</strong></dt><dd class="muted">No. The password stays in your own Cloudflare account. We never see it and cannot reset it for you.</dd></div><div><dt><strong>What makes a good one?</strong></dt><dd class="muted">Length. Four unrelated words are easy to remember and hard to guess.</dd></div><div><dt><strong>What if I lose it?</strong></dt><dd class="muted">You can set a new one from your Cloudflare account. <a href="https://github.com/JumperMCP/jumper-publisher/blob/main/docs/recovery.md">Here is how</a>.</dd></div></dl>`;
 
 export function ownerLogin(returnTo = "/", error = "") {
-  const destination = returnTo.startsWith("/authorize?") ? returnTo : "/";
+  const destination =
+    returnTo.startsWith("/authorize?") ||
+    /^\/invitations\?id=[a-f0-9-]+$/.test(returnTo)
+      ? returnTo
+      : "/";
   return `<p class="lead">Use the password you chose when you set up this Publisher.</p>${error ? `<p class="warning" role="alert">${e(error)}</p>` : ""}<form method="post" action="/login" class="stack">${hidden("return_to", destination)}<label for="login-password">Owner password</label><input id="login-password" class="field" type="password" name="password" autocomplete="current-password" required autofocus><p><button class="button">${destination === "/" ? "Sign in" : "Continue"}</button></p></form>`;
 }
 

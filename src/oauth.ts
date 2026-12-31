@@ -6,6 +6,7 @@ import {
 export { callbacks };
 import {
   OAuthProvider,
+  OAuthError,
   getOAuthApi,
   type OAuthProviderOptions,
 } from "@cloudflare/workers-oauth-provider";
@@ -54,6 +55,12 @@ function options(env: Env): OAuthProviderOptions<Env> {
     tokenEndpoint: "/oauth/token",
     clientRegistrationEndpoint: "/oauth/register",
     scopesSupported: SCOPES,
+    tokenExchangeCallback: ({ userId }) => {
+      if (userId !== "owner")
+        throw new OAuthError("invalid_grant", {
+          description: "Use the matching connection.",
+        });
+    },
     requiredScopes: SCOPES,
     resourceMetadata: {
       resource: env.PUBLISHER_ORIGIN + "/mcp",
@@ -86,6 +93,7 @@ function options(env: Env): OAuthProviderOptions<Env> {
     defaultHandler: {
       async fetch(request, bindings) {
         const headers = new Headers(request.headers);
+        headers.delete("X-Publisher-Helper");
         headers.delete("X-Publisher-Owner-Epoch");
         headers.delete("X-Publisher-Client");
         return bindings.PUBLISHER.get(

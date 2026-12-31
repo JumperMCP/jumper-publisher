@@ -1170,3 +1170,310 @@ test("the installer's key is checked, accepted once and shown as connected; owne
     await mf.dispose();
   }
 });
+
+test("a paired browser and two isolated AI clients suggest one owner-approved edit", async () => {
+  let name = "",
+    tag = "",
+    version = "",
+    enabled = false;
+  const mf = await start({ HELPER_AI: "chatgpt,claude" }, async (req) => {
+    const path = new URL(req.url).pathname,
+      ok = (result: unknown) => Response.json({ success: true, result });
+    if (new URL(req.url).hostname !== "api.cloudflare.com")
+      return new Response("Hello");
+    if (path.endsWith("/workers/subdomain")) return ok({ subdomain: "test" });
+    if (path.endsWith("/workers/workers")) {
+      if (req.method === "GET") return ok([]);
+      const data = (await req.json()) as { name: string; tags: string[] };
+      name = data.name;
+      tag = data.tags[0];
+      return ok({ ...data, id: "demo" });
+    }
+    if (path.endsWith("/workers/workers/demo"))
+      return ok({ name, tags: [tag], id: "demo" });
+    if (path.endsWith("/assets-upload-session"))
+      return ok({ jwt: "done", buckets: [] });
+    if (path.endsWith("/deployments"))
+      return ok({
+        deployments: version
+          ? [{ id: "d", versions: [{ version_id: "v", percentage: 100 }] }]
+          : [],
+      });
+    if (path.endsWith("/versions/v"))
+      return ok({ annotations: { "workers/message": version } });
+    if (path.endsWith("/subdomain")) {
+      enabled = ((await req.json()) as { enabled: boolean }).enabled;
+      return ok({ enabled });
+    }
+    if (req.method === "PUT") {
+      version = (await req.text()).match(/"workers\/message":"([^"]+)"/)![1];
+      return ok({});
+    }
+    throw Error(path);
+  });
+  try {
+    const get = (path: string, Cookie = "") =>
+      mf.dispatchFetch(origin + path, {
+        redirect: "manual",
+        headers: { Cookie },
+      });
+    const post = (
+      path: string,
+      Cookie: string,
+      fields: Record<string, string>,
+    ) =>
+      mf.dispatchFetch(origin + path, {
+        method: "POST",
+        redirect: "manual",
+        headers: {
+          Cookie,
+          Origin: origin,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams(fields),
+      });
+    const cookie = (r: { headers: { get(n: string): string | null } }) =>
+      r.headers.get("set-cookie")!.split(";")[0];
+    const field = (html: string, n: string) =>
+      html.match(new RegExp('name="' + n + '" value="([^"]*)"'))![1];
+    const owner = cookie(
+      await post("/setup", "", {
+        token: "setup-token",
+        password: "a test owner password",
+      }),
+    );
+    const csrf = field(await (await get("/", owner)).text(), "csrf");
+    assert.equal(
+      (
+        await post("/credentials", owner, {
+          csrf,
+          token: "fixture-for-the-local-test",
+        })
+      ).status,
+      303,
+    );
+    async function connect(path: string, browser: string, callback: string) {
+      const client = await mf.dispatchFetch(origin + path + "/oauth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          redirect_uris: [callback],
+          token_endpoint_auth_method: "none",
+        }),
+      });
+      const metadata = (await client.json()) as any;
+      assert.ok(metadata.client_id, JSON.stringify(metadata));
+      const client_id = metadata.client_id,
+        resource = origin + path + "/mcp",
+        verifier = "s".repeat(43);
+      const url =
+        path +
+        "/authorize?" +
+        new URLSearchParams({
+          client_id,
+          resource,
+          redirect_uri: callback,
+          response_type: "code",
+          scope: path ? "suggest:write" : "projects:read projects:write",
+          state: "x",
+          code_challenge: await challengeFor(verifier),
+          code_challenge_method: "S256",
+        });
+      const auth = await get(url, browser),
+        html = await auth.text();
+      assert.equal(auth.status, 200, html.slice(-500));
+      if (path) assert.match(html, /Suggest changes as Robin/);
+      const approved = await post(
+        path + "/authorize",
+        browser + "; " + cookie(auth),
+        {
+          handle: field(html, "handle"),
+          csrf: field(html, "csrf"),
+          decision: "approve",
+        },
+      );
+      const tokens = await post(path + "/oauth/token", "", {
+        grant_type: "authorization_code",
+        client_id,
+        resource,
+        redirect_uri: callback,
+        code_verifier: verifier,
+        code: clientReturn(approved).searchParams.get("code")!,
+      });
+      const grant = (await tokens.json()) as any;
+      assert.ok(grant.access_token, JSON.stringify(grant));
+      return { client_id, resource, ...grant };
+    }
+    const rpc = (
+      prefix: string,
+      token: string,
+      name = "",
+      args: unknown = {},
+    ) =>
+      mf.dispatchFetch(origin + prefix + "/mcp", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          id: 1,
+          jsonrpc: "2.0",
+          method: name ? "tools/call" : "tools/list",
+          params: name ? { name, arguments: args } : {},
+        }),
+      });
+    const tool = async (
+      prefix: string,
+      token: string,
+      name: string,
+      args: unknown = {},
+    ) => {
+      const resp = await rpc(prefix, token, name, args),
+        data = (await resp.json()) as any;
+      assert.ok(data.result && !data.result.isError, JSON.stringify(data));
+      return JSON.parse(data.result.content[0].text);
+    };
+    const root = (await connect("", owner, "https://chatgpt.example/callback"))
+      .access_token;
+    const original =
+      "<h1>Field Day</h1><p>Meet at noon.</p><p hidden>secret</p><script>privateCode()</script>";
+    const pub = await tool("", root, "publish_project", {
+      changes: {
+        name: "field-day",
+        base_revision: null,
+        files: { "index.html": original, "other.html": "<p>Other page</p>" },
+      },
+      request_key: "helper-test",
+      base_revision: null,
+    });
+    for (let j = 0; j < 60 && !enabled; j++)
+      await new Promise((r) => setTimeout(r, 250));
+    assert.equal(
+      enabled,
+      true,
+      JSON.stringify(
+        await tool("", root, "get_operation", { operation: pub.id }),
+      ),
+    );
+    const created = await post("/invitations", owner, {
+      action: "create",
+      name: "Robin",
+      csrf,
+      project: pub.project,
+      base: pub.revision,
+      path: "index.html",
+    });
+    const inviteHTML = await created.text();
+    const [, id, secret] =
+      inviteHTML.match(/help\?id=([a-f0-9-]+)#([a-f0-9]+)/) ?? [];
+    assert.ok(id, inviteHTML.slice(-360));
+    const landing = await get("/help?id=" + id);
+    const landingHTML = await landing.text();
+    assert.doesNotMatch(landingHTML, /Meet at noon|privateCode/);
+    const claim = {
+      id,
+      secret,
+      csrf: field(landingHTML, "csrf"),
+      action: "accept",
+    };
+    const waiting = cookie(await post("/help", cookie(landing), claim));
+    assert.equal((await post("/help", cookie(landing), claim)).status, 403);
+    const hold = await (await get("/help", waiting)).text();
+    assert.doesNotMatch(hold, /Meet at noon/);
+    const phrase = hold.match(/class="pair">([^<]+)/)![1];
+    assert.equal(
+      (await post("/invitations", owner, { action: "allow", id, csrf, phrase }))
+        .status,
+      303,
+    );
+    const browser = cookie(
+      await post("/help", waiting, {
+        action: "pair",
+        csrf: field(hold, "csrf"),
+      }),
+    );
+    assert.equal((await get("/help", waiting)).status, 403);
+    const page = await (await get("/help", browser)).text();
+    assert.ok(page.includes("https://field-day.test.workers.dev/index.html"));
+    assert.match(page, /Meet at noon/);
+    assert.doesNotMatch(page, /privateCode|Other page|>secret</);
+    const helperCsrf = field(page, "csrf");
+    const preview = await post("/help", browser, {
+      csrf: helperCsrf,
+      action: "preview",
+      expected: "",
+      t1: "Meet at one.",
+    });
+    assert.match(await preview.text(), /Meet at one/);
+    const one = await connect(
+      "/help",
+      browser + "; " + owner,
+      "https://chatgpt.com/connector_platform_oauth_redirect",
+    );
+    const two = await connect(
+      "/help",
+      browser,
+      "https://claude.ai/api/mcp/auth_callback",
+    );
+    assert.ok((await rpc("", one.access_token)).status >= 400);
+    assert.ok((await rpc("/help", root)).status >= 400);
+    const list = (await (await rpc("/help", two.access_token)).json()) as any;
+    assert.deepEqual(list.result.tools.map((x: any) => x.name).sort(), [
+      "read_assigned_text",
+      "send_for_review",
+      "suggest_changes",
+    ]);
+    const denied = (await (
+      await rpc("/help", one.access_token, "publish_project", {})
+    ).json()) as any;
+    assert.ok(denied.error || denied.result.isError);
+    const latest = await tool("/help", one.access_token, "read_assigned_text");
+    assert.equal(latest.edits[0].text, "Meet at one.");
+    const edit = await tool("/help", two.access_token, "suggest_changes", {
+      expected: latest.digest,
+      edits: [{ id: "t1", text: "Meet at two." }],
+    });
+    await tool("/help", two.access_token, "send_for_review", {
+      digest: edit.digest,
+    });
+    assert.equal((await get("/help", browser)).status, 403);
+    assert.ok((await rpc("/help", one.access_token)).status >= 400);
+    const refresh = await post("/help/oauth/token", "", {
+      grant_type: "refresh_token",
+      client_id: one.client_id,
+      refresh_token: one.refresh_token,
+      resource: one.resource,
+    });
+    assert.ok(refresh.status >= 400);
+    assert.equal(
+      (await tool("", root, "get_project", { project: pub.project })).live,
+      pub.revision,
+    );
+    const review = await (await get("/invitations?id=" + id, owner)).text();
+    assert.match(review, /Meet at two/);
+    const approval = {
+      action: "publish",
+      id,
+      digest: field(review, "digest"),
+      csrf,
+    };
+    assert.equal(
+      (await post("/invitations", owner, { ...approval, digest: "stale" }))
+        .status,
+      409,
+    );
+    assert.equal((await post("/invitations", owner, approval)).status, 303);
+    assert.ok((await post("/invitations", owner, approval)).status >= 400);
+    for (let j = 0; j < 60 && version === pub.id; j++)
+      await new Promise((r) => setTimeout(r, 250));
+    const final = await tool("", root, "read_files", {
+      project: pub.project,
+      path: "index.html",
+    });
+    assert.equal(final.text, original.replace("noon", "two"));
+  } finally {
+    await mf.dispose();
+  }
+});

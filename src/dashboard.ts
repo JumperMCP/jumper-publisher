@@ -1,3 +1,4 @@
+import type { Invitation } from "./invitations";
 import type { Projects, Version } from "./projects";
 import type { Operation, Project } from "./types";
 import type { Update } from "./updates";
@@ -76,6 +77,7 @@ function siteDialog(
   csrf: string,
   working: Operation | undefined,
   sites: number,
+  sharing: boolean,
 ) {
   const host = new URL(p.url).hostname;
   const send = (action: string, label: string, about: string) =>
@@ -87,6 +89,13 @@ function siteDialog(
         `<button class="mini" aria-label="${e(about + " " + p.name)}">${label}</button>`,
     );
   const actions = [
+    p.live && sharing
+      ? row(
+          "Invite someone to help",
+          "Review their text changes before publishing.",
+          `<a class="mini" href="/invitations?project=${e(p.id)}">Invite</a>`,
+        )
+      : "",
     p.live
       ? row(
           "Copy the address",
@@ -150,6 +159,8 @@ export function dashboard(input: {
   projects: ReturnType<Projects["list"]>;
   versions: (project: Project) => Version[];
   operations: Operation[];
+  invitations?: Invitation[];
+  helpEnabled?: boolean;
   connected: boolean;
   update?: Update;
   receipt: unknown;
@@ -182,8 +193,14 @@ export function dashboard(input: {
       return `<li><span aria-hidden="true" class="dot ${op ? "now" : p.live ? "" : "off"}"></span><div>${p.live ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer" title="${e(p.name)} (${e(new URL(p.url).hostname)})">${e(p.name)}</a>` : `<strong>${e(p.name)}</strong>`}${note ? `<small>${e(note)}</small>` : ""}</div>${opens("site-" + p.id, "Manage", "Manage " + p.name)}</li>`;
     })
     .join("");
+  const inbox = (input.invitations ?? [])
+    .map(
+      (i) =>
+        `<a href="/invitations?id=${e(i.id)}">${i.state === "review" ? "Review changes" : i.state === "waiting" ? "Check code" : "Invitation"} · ${e(i.name)}</a>`,
+    )
+    .join(" · ");
   const say = "Publish this page with Publisher.";
-  const websites = `<section class="tile span-8" aria-label="Your websites">${tileHead("Your websites", "01")}<div class="websites"><div class="count"><div><p class="online">${online}</p><p>online now</p></div><div><p class="places"><span>Places</span><strong>${sites.length} of ${LIMITS.projects}</strong></p><progress max="${LIMITS.projects}" value="${sites.length}" aria-label="Places used"></progress></div></div>${
+  const websites = `<section class="tile span-8" aria-label="Your websites">${tileHead("Your websites", "01")}${inbox ? `<p style="overflow-wrap:anywhere">${inbox}</p>` : ""}<div class="websites"><div class="count"><div><p class="online">${online}</p><p>online now</p></div><div><p class="places"><span>Places</span><strong>${sites.length} of ${LIMITS.projects}</strong></p><progress max="${LIMITS.projects}" value="${sites.length}" aria-label="Places used"></progress></div></div>${
     sites.length
       ? `<ul class="sites ${sites.length > 12 ? "many" : ""}">${siteRows}</ul>`
       : `<div class="first"><h3>Your first website<br>starts in a chat.</h3><p>Make something in Claude, ChatGPT or another AI app. When you like it, say this in the same chat:</p><div class="inline"><span class="quote">“${say}”</span>${copy(say, "Copy the sentence", "button line")}</div><p class="small muted">Its name and address will then appear here.</p></div>`
@@ -225,7 +242,20 @@ export function dashboard(input: {
         hidden("enabled", input.localSignIn ? "false" : "true") +
           `<button class="mini" aria-label="${input.localSignIn ? "Turn off" : "Allow"} AI apps on this computer">${input.localSignIn ? "Turn off" : "Allow"}</button>`,
       );
-  const settings = `<section class="tile span-5" id="settings" aria-label="Settings">${tileHead("Settings", "04")}<ul class="lines">${row(`Publishing key: ${connected ? "connected" : "missing"}`, "Lets Publisher put websites online.", opens("key", connected ? "Replace" : "Add", (connected ? "Replace" : "Add") + " publishing key"))}${row("Password", "Opens this page and connects AI apps.", opens("password", "Change", "Change password"))}${row(`AI apps on this computer: ${input.localSignIn ? "allowed" : "off"}`, input.localSignIn ? "Approve only sign-ins you just started yourself." : "Only needed for Claude Code, Codex and Cursor.", localToggle)}${row("About this Publisher", `Version ${e(input.version)}, updates and details for support.`, opens("about", "Show", "Show details about this Publisher"))}</ul></section>`;
+  const sharing =
+    input.helpEnabled === undefined
+      ? ""
+      : row(
+          "Invitations",
+          input.helpEnabled ? "Turning off closes all invitations." : "Off",
+          form(
+            "/invitations",
+            csrf,
+            hidden("action", input.helpEnabled ? "disable" : "enable") +
+              `<button class="mini">${input.helpEnabled ? "Turn off" : "Turn on"}</button>`,
+          ),
+        );
+  const settings = `<section class="tile span-5" id="settings" aria-label="Settings">${tileHead("Settings", "04")}<ul class="lines">${sharing}${row(`Publishing key: ${connected ? "connected" : "missing"}`, "Lets Publisher put websites online.", opens("key", connected ? "Replace" : "Add", (connected ? "Replace" : "Add") + " publishing key"))}${row("Password", "Opens this page and connects AI apps.", opens("password", "Change", "Change password"))}${row(`AI apps on this computer: ${input.localSignIn ? "allowed" : "off"}`, input.localSignIn ? "Approve only sign-ins you just started yourself." : "Only needed for Claude Code, Codex and Cursor.", localToggle)}${row("About this Publisher", `Version ${e(input.version)}, updates and details for support.`, opens("about", "Show", "Show details about this Publisher"))}</ul></section>`;
 
   const newer =
     update?.state === "review" &&
@@ -304,7 +334,14 @@ export function dashboard(input: {
 
   const dialogs = [
     ...sites.map((p) =>
-      siteDialog(p, input.versions(p), csrf, working.get(p.id), sites.length),
+      siteDialog(
+        p,
+        input.versions(p),
+        csrf,
+        working.get(p.id),
+        sites.length,
+        input.helpEnabled !== false,
+      ),
     ),
     dialog(
       "key",

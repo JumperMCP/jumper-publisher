@@ -175,6 +175,25 @@ VS Code and other clients that read the **Official MCP Registry**, fill from you
 
 --- 
 
+## Invite someone to help
+
+Need someone to check the time on a birthday invitation? They can suggest a correction in their browser. You decide what goes live.
+
+1. Open **Manage → Invite** on a live site. Pick the page, enter their name and select **Create invitation**. Copy the link into your usual conversation.
+2. They open it and send you the short code on their screen. Check that the codes match and that the reply came from the person you invited. Then choose **Allow**. If someone else opened it, choose **Stop sharing** and start again.
+3. They edit the wording, review the changes and choose **Send for review**. Their access ends immediately. They can send you the review link or you can open **Review changes** in the Cockpit.
+4. Compare the wording and choose **Publish change** or **Decline**. After publication, **Manage → Undo** brings back the previous version.
+
+Creating the first invitation opts you in. You can turn off invitations in Settings. Unused links last a day. You have 15 minutes to compare codes. A paired invitation ends after seven days, including review time. A new version, taking the site offline or resetting owner access closes the invitation.
+
+The pilot supports one invitation per site and one batch of up to five edits totaling 2,000 replacement characters. Publisher lists up to 100 plain headings and paragraphs on a static HTML page up to 128 KiB. Check **See exactly what they can edit** before sharing. The list comes from HTML, so styling or scripts may hide some passages on the live page. Helpers can keep text they see. Publisher keeps local invitation event records for 30 days.
+
+### Testing optional AI connections
+
+The browser works on its own. Helper AI connections start off. On a test installation, set the Worker variable `HELPER_AI` to `chatgpt` or `claude` to test each client separately. Both together use `chatgpt,claude`. The helper chooses **Use my AI**, adds the displayed `/help/mcp` address to their own account and approves in the browser where they accepted. This separate connection uses the `/help` issuer and the `suggest:write` scope. Keep invitation links in the original conversation.
+
+Before enabling a client for users, verify pairing, consent, submission and owner review with a real hosted account. Check that submission and cancellation stop both tool calls and token refresh. Record the plan, model, browser and setup time. If the app cannot open the paired browser, finish the correction in the browser form.
+
 ## What Publisher can host
 
 - Finished websites: HTML, CSS, JavaScript, images and other small files, loose or as a ZIP, with an `index.html`. React or Vue sites work if you upload the built output.
