@@ -438,7 +438,7 @@ export class Publisher extends DurableObject<Env> {
           url.searchParams.get("token") ?? "",
           path === "/recover",
         ),
-        { aside: setupHelp },
+        { aside: setupHelp, setup: path === "/setup" ? "setup" : undefined },
       );
     if (
       (path === "/setup" || path === "/recover") &&
@@ -452,6 +452,15 @@ export class Publisher extends DurableObject<Env> {
         path === "/recover",
       );
       if (path === "/recover") await this.revokeAllClients();
+      if (path === "/setup" && body.get("resume") === "1")
+        return page(
+          "Your Publisher is ready.",
+          '<p>Returning to your invitation…</p><p>If the invitation has expired, reopen the original link.</p><a href="/">Open my Publisher</a>',
+          {
+            setup: "finish",
+            headers: { "Set-Cookie": sessionCookie(session.token) },
+          },
+        );
       return this.redirect("/", sessionCookie(session.token));
     }
     if (path === "/login" && request.method === "GET")
@@ -765,12 +774,25 @@ export class Publisher extends DurableObject<Env> {
           handovers: [
             ...this.transfers.outgoing().map((x) => ({
               path: "/give?id=" + x.id,
-              label:
-                (x.delivered
-                  ? "Check delivery"
+              activity: x.live
+                ? "published"
+                : x.delivered
+                  ? "received"
                   : x.code
-                    ? "Compare code"
-                    : "Handover") +
+                    ? "review"
+                    : x.opened
+                      ? "opened"
+                      : "shared",
+              label:
+                (x.live
+                  ? "Copy published"
+                  : x.delivered
+                    ? "Copy received"
+                    : x.code
+                      ? "Compare code"
+                      : x.opened
+                        ? "Invitation opened"
+                        : "Handover") +
                 " · " +
                 this.projects.project(x.project).name,
             })),
@@ -779,6 +801,7 @@ export class Publisher extends DurableObject<Env> {
               .filter((x) => !x.project)
               .map((x) => ({
                 path: "/receive?id=" + x.id,
+                activity: "review",
                 label: "Receive site · " + new URL(x.source).hostname,
               })),
           ],

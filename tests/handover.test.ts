@@ -101,7 +101,10 @@ async function pair() {
 }
 test("sender pins a snapshot, recipient owns an editable private copy and can report a verified address", async () => {
   const { a, b, p, r, o, secret, accept, other, projects } = await pair();
+  await assert.rejects(a.inspect(o.id, "wrong"));
+  assert.equal(a.get(o.id).opened, undefined);
   assert.equal((await a.inspect(o.id, secret)).parts.length, 3);
+  assert.equal(a.get(o.id).opened, true);
   const { code } = await accept();
   assert.equal(other.list().projects.length, 0);
   await assert.rejects(a.inspect(o.id, secret));
