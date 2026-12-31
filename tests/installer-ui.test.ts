@@ -1,3 +1,4 @@
+import { continuation } from "../src/continuation";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installationPage, installationError } from "../src/installer/ui";
@@ -13,7 +14,13 @@ test("installer presentation preserves forms and escapes provider-controlled con
     start.headers.get("Content-Security-Policy")!,
     /form-action 'self'/,
   );
-  assert.doesNotMatch(html, /<script/);
+  const nonce = start.headers
+    .get("Content-Security-Policy")!
+    .match(/script-src 'nonce-([a-f0-9-]+)';/)?.[1];
+  assert.ok(nonce);
+  const expected = `<script nonce="${nonce}">${continuation("install")}</script>`;
+  assert.ok(html.includes(expected));
+  assert.doesNotMatch(html.replace(expected, ""), /<script/i);
 
   const account = await installationPage({
     step: "account",

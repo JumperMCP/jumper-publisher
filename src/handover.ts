@@ -1,3 +1,4 @@
+import { publisherOrigin as peerPattern } from "./continuation";
 import { z } from "zod";
 import { Projects } from "./projects";
 import { readBounded, safePath, servingSettings } from "./files";
@@ -42,8 +43,6 @@ const manifest = z
   })
   .strict();
 type Manifest = z.infer<typeof manifest>;
-const peerPattern =
-  /^https:\/\/(?:publisher-[a-f0-9]{8}|chatgpt-publisher)\.[a-z0-9][a-z0-9-]{0,62}\.workers\.dev$/;
 const claim = z
   .object({ destination: z.string().regex(peerPattern), key: hex, digest: hex })
   .strict();
@@ -58,6 +57,7 @@ type Out = {
   destination?: string;
   key?: string;
   code?: string;
+  opened?: boolean;
   delivered?: boolean;
   live?: string;
 };
@@ -237,6 +237,10 @@ export class Handovers {
   async inspect(id: string, token: string) {
     const o = this.get(id);
     deny(o.secret && !o.destination && (await sha256(token)) === o.secret);
+    // Re-read after hashing so an intervening cancellation or claim wins.
+    const current = this.get(id);
+    deny(current.secret === o.secret && !current.destination);
+    if (!current.opened) this.store.put(out(id), { ...current, opened: true });
     const m = this.describe(o.project, o.base);
     const f = this.projects.revision(o.base, o.project).files["index.html"];
     const parts =
