@@ -1,10 +1,4 @@
-import {
-  contentType,
-  isText,
-  safePath,
-  servingSettings,
-  warningsFor,
-} from "./files";
+import { contentType, isText, safePath, servingSettings } from "./files";
 import {
   LIMITS,
   Problem,
@@ -20,6 +14,8 @@ import {
   type StageInput,
   type Store,
 } from "./types";
+
+import { preflight } from "./preflight";
 
 export interface Version {
   number: number;
@@ -285,7 +281,7 @@ export class Projects {
       );
     const files: Record<string, FileEntry> = { ...parent?.files };
     const changed = new Map<string, Uint8Array>();
-    const warnings: string[] = [];
+
     const set = (raw: string, bytes: Uint8Array) => {
       const path = safePath(raw);
       requireThat(
@@ -365,19 +361,11 @@ export class Projects {
       const type = contentType(path);
       const hash = await sha256(bytes);
       if (isText(type)) {
-        let after: string;
         try {
-          after = decoder.decode(bytes);
+          decoder.decode(bytes);
         } catch {
           throw new Problem("invalid_text", "Text files must use UTF-8.");
         }
-        warnings.push(
-          ...warningsFor(
-            path,
-            files[path] ? decoder.decode(this.bytes(files[path])) : "",
-            after,
-          ),
-        );
       }
       files[path] = { hash, size: bytes.length, type };
     }
@@ -389,12 +377,6 @@ export class Projects {
       ]),
       files,
       input.read_receipts ?? [],
-    );
-    warnings.push(
-      ...unread.map(
-        (path) =>
-          `${path}: this may be an old copy that overwrites newer work. Read the current file with read_files. If newer work would be lost, redo the edit on the current file. If not, stage this candidate again with the read_receipt. If the file was removed or is not text, ask the user first.`,
-      ),
     );
     requireThat(
       files["index.html"],
@@ -413,6 +395,23 @@ export class Projects {
       (path) => decoder.decode(changed.get(path) ?? this.bytes(files[path])),
       input.spa,
       parent?.settings,
+    );
+    // Check the assembled site against the last publication. An unrelated
+    // follow-up edit must never clear a finding from a private parent draft.
+    const byHash = new Map(
+      [...changed].map(([path, bytes]) => [files[path].hash, bytes]),
+    );
+    const warnings = await preflight(
+      files,
+      settings,
+      project.head ? this.revision(project.head, project.id) : undefined,
+      (file) => byHash.get(file.hash) ?? this.bytes(file),
+    );
+    warnings.push(
+      ...unread.map(
+        (path) =>
+          `${path}: this may be an old copy that overwrites newer work. Read the current file with read_files. If newer work would be lost, redo the edit on the current file. If not, stage this candidate again with the read_receipt. If the file was removed or is not text, ask the user first.`,
+      ),
     );
     const revision: Revision = {
       id: crypto.randomUUID(),
@@ -463,10 +462,7 @@ export class Projects {
         "That hostname belongs to another project.",
         409,
       );
-      const unique = new Map(
-        [...changed].map(([path, bytes]) => [files[path].hash, bytes]),
-      );
-      const added = [...unique].filter(
+      const added = [...byHash].filter(
         ([hash]) => !this.store.get("blob:" + hash),
       );
       requireThat(
@@ -523,7 +519,7 @@ export class Projects {
     requireThat(
       !revision.warnings.length || acknowledgeWarnings,
       "review_required",
-      "Candidate remains private. Review its warnings, then explicitly acknowledge the intended rewrite.",
+      "This draft is private. Review the reported problems, then fix them or confirm this exact draft.",
       409,
     );
     requireThat(
@@ -557,7 +553,6 @@ export class Projects {
   async combined(
     input: StageInput,
     key: string,
-    acknowledge = false,
     imported = new Map<string, Uint8Array>(),
   ) {
     requireThat(
@@ -572,11 +567,9 @@ export class Projects {
       key,
       digest: await sha256(canonical({ input, hashes: hashes.sort() })),
     });
-    if (revision.warnings.length && !acknowledge)
+    if (revision.warnings.length)
       return { candidate: revision, state: "staged", review_required: true };
-    return this.result(
-      this.publish(revision.id, input.base_revision, acknowledge),
-    );
+    return this.result(this.publish(revision.id, input.base_revision));
   }
   result(op: Operation) {
     const p = this.project(op.project);

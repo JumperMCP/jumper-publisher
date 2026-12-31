@@ -318,6 +318,16 @@ MCP and the owner UI share one [project layer](src/projects.ts). [Storage](src/s
 
 [Releases](src/releases.ts) are checked against an Ed25519 trust root, module checksums, compatibility, migration tag and class identity. [Owner-approved updates](src/updates.ts) persist before upload, re-verify the stored bundle, keep bindings and secrets, never replay creation migrations, and leave site content alone. The updater currently accepts schema/tag v1 only. Releases require a clean committed source tree, with pinned and locked dependencies. The release signer and installer remain trusted parties. A valid signature doesn't prove safety or what a hosted installer deployed; compare deployed modules with the numbered release, or have an agent audit the source before installing. Code rollback doesn't undo database changes, so keep a known-good release.
 
+## Before a site goes public
+
+Publisher checks each new draft inside your installation. A birthday invitation with a date, venue, telephone number, email address and RSVP link can go straight through. If a photo includes the location where it was taken, Publisher keeps the draft private and suggests using a copy with the location removed. The original file stays intact.
+
+- **Privacy.** Checks look for selected private key and token formats and pairs of location coordinates in JPEG, PNG and WebP EXIF metadata. Warnings leave out the matched values. Public browser keys, ordinary contact details and camera dates alone pass.
+- **Page content.** Publisher compares literal local file links against the assembled site. It looks for specific unfinished instructions and simple reply forms without a destination. It skips ambiguous cases including scripted forms and links affected by a base URL. External destinations and dynamic behavior stay outside this check.
+- **Edits.** Publisher compares against the published copy, so an unrelated edit cannot clear an unresolved warning in a draft. Removing a file triggers another check of the remaining pages. Previously approved unchanged photos keep their approval.
+
+Fix the problem in the private draft and try again. For an intentional exception, review the exact candidate and publish that ID with `acknowledge_warnings`. A combined upload and publish request always returns a flagged draft for review first. Existing snapshots remain available for undo. These targeted checks can miss sensitive material. Publish only files intended for public access.
+
 ## Operation states worth knowing
 
 - **Conflict:** the project moved on; read the latest revision and stage the change against it.

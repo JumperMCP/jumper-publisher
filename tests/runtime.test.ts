@@ -1206,6 +1206,125 @@ test("upload links: binary file and ZIP reach a draft without passing through MC
       body: "x",
     });
     assert.equal(r.status, 401);
+    // Run the native Workers HTML parser through the authenticated MCP path.
+    const stagePage = async (
+      html: string,
+      extra: Record<string, string> = {},
+      spa = false,
+    ) => {
+      const result = await tool("stage_project", {
+        name: "party-" + seq++,
+        base_revision: null,
+        files: { "index.html": html, ...extra },
+        spa,
+      });
+      assert.equal(result.error, false, JSON.stringify(result.body));
+      return result.body.warnings as string[];
+    };
+    let seq = 0;
+    const synthetic = "gh" + "p_" + "A1b203".repeat(6);
+    const config = await tool("stage_project", {
+      name: "configuration",
+      base_revision: null,
+      files: { "index.html": "Hello", _headers: "/*\n  X-Test: " + synthetic },
+    });
+    assert.equal(config.error, false);
+    assert.match(config.body.warnings[0], /_headers/);
+    assert.equal(JSON.stringify(config).includes(synthetic), false);
+    const invitation = `<!doctype html><h1>Sam’s 8th birthday</h1>
+      <p>10:30 am, 12 Main Street. Door code 1234. RSVP by May 8.</p>
+      <a href="mailto:mum@example.org">mum@example.org</a>
+      <a href="tel:+12125550100">212-555-0100</a>
+      <a href="https://maps.example.org/venue.pdf">Directions</a>
+      <img src="./party%20cake.svg?v=3#slice"><a href="#rsvp">RSVP</a>
+      <form id="rsvp" action="https://example.org/signup" method="post">
+      <input type=email placeholder="Your email"><button>Send</button></form>`;
+    const birthday = await tool("publish_project", {
+      base_revision: null,
+      request_key: "birthday-invite",
+      changes: {
+        name: "birthday",
+        base_revision: null,
+        files: { "index.html": invitation, "party cake.svg": "<svg/>" },
+      },
+    });
+    assert.equal(birthday.error, false);
+    assert.equal(birthday.body.review_required, undefined);
+    assert.ok(birthday.body.id);
+    const formHtml = "<form><input type=email><button>RSVP</button></form>";
+    assert.deepEqual(
+      await stagePage(`<!-- <img src="fake.png"> -->
+      <template><img src="template.jpg"></template><pre>[insert name here]</pre>
+      <script>const sample = '<img src="example.jpg">'</script>
+      <input placeholder="[enter date here]">${formHtml}
+      <a href="/calendar">Calendar</a><a href="//cdn.example.org/file.pdf">PDF</a>
+      <img data-src="async.jpg" src="blank.gif"><img src="data:image/png;base64,AA==">`),
+      [],
+    );
+    assert.deepEqual(
+      await stagePage(
+        '<form role="search"><input type=search><button>Go</button></form><form method=dialog><input type=email><button>OK</button></form><form><input type=email><button formaction="/signup">OK</button></form>',
+      ),
+      [],
+    );
+    assert.deepEqual(
+      await stagePage(
+        '<a href="/schedule.html">Schedule</a><img src="/photos/party.jpg">',
+        { _redirects: "/photos/* https://example.org/:splat 302" },
+        true,
+      ),
+      [],
+    );
+    assert.deepEqual(
+      await stagePage(
+        '<base href="https://example.org/"><img src="offsite.png">',
+      ),
+      [],
+    );
+    assert.deepEqual(
+      await stagePage("See details", {
+        "pages/time.html":
+          '<img src="../cake.png"><a href="./venue.pdf">Map</a>',
+        "cake.png": "x",
+        "pages/venue.pdf": "x",
+      }),
+      [],
+    );
+    const findings = await stagePage(
+      '<h1>[INSERT NAME HERE]</h1><img src="cake.jpg?key=do-not-print"><img src="cake.jpg"><link rel=stylesheet href="style.css">' +
+        formHtml,
+    );
+    assert.equal(findings.length, 3, JSON.stringify(findings));
+    assert.match(findings.join(" "), /cake.jpg, style.css/);
+    assert.doesNotMatch(findings.join(" "), /do-not-print/);
+    assert.match(findings.join(" "), /replies/);
+    assert.match(findings.join(" "), /fill-in/);
+    const draft = await tool("publish_project", {
+      base_revision: null,
+      request_key: "missing-invite",
+      acknowledge_warnings: true,
+      changes: {
+        base_revision: null,
+        name: "missing",
+        files: { "index.html": '<img src="cake.jpg">' },
+      },
+    });
+    assert.equal(draft.body.review_required, true);
+    const missing = draft.body.candidate;
+    const repair = await tool("stage_project", {
+      project: missing.project,
+      candidate: missing.id,
+      base_revision: null,
+      files: { "cake.jpg": "x" },
+    });
+    assert.deepEqual(repair.body.warnings, []);
+    const remove = await tool("stage_project", {
+      project: missing.project,
+      candidate: repair.body.id,
+      base_revision: null,
+      deletes: ["cake.jpg"],
+    });
+    assert.match(remove.body.warnings[0], /cake.jpg/);
   } finally {
     await mf.dispose();
   }

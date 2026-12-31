@@ -265,6 +265,44 @@ test("whole files that may be old copies stay private until the current one was 
   );
   assert.deepEqual(read.warnings, []);
 });
+test("reading the current page clears only the overwrite warning, keeping the preflight finding", async () => {
+  const f = fixture();
+  const first = await f.projects.stage({
+    name: "Party",
+    base_revision: null,
+    files: { "index.html": "Sunday" },
+  });
+  await publish(f, first);
+  const project = first.project;
+  const second = await f.projects.stage({
+    project,
+    base_revision: first.id,
+    files: { "index.html": "Monday" },
+  });
+  await publish(f, second);
+  const base_revision = second.id;
+  const draft = await f.projects.stage({
+    project,
+    base_revision,
+    files: {
+      "index.html": "Sunday at noon",
+      "config.txt": "gh" + "p_" + "ABc012".repeat(6),
+    },
+  });
+  assert.equal(draft.warnings.length, 2);
+  assert.match(draft.warnings.join(" "), /read_receipt/);
+  const current = await f.projects.readFile(project, second.id, "index.html");
+  assert.ok("read_receipt" in current);
+  const revised = await f.projects.stage({
+    project,
+    base_revision,
+    candidate: draft.id,
+    read_receipts: [current.read_receipt],
+  });
+  assert.equal(revised.warnings.length, 1);
+  assert.match(revised.warnings[0], /config.txt.*private key/);
+  assert.throws(() => f.projects.publish(revised.id, base_revision), /private/);
+});
 test("versions name their starting point and files, also after an undo and beyond the kept history", async () => {
   const f = fixture();
   let last = await f.projects.stage({
