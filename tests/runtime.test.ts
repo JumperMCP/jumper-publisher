@@ -398,7 +398,12 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
         .filter((t: any) => t.annotations.destructiveHint)
         .map((t: any) => t.name)
         .sort(),
-      ["publish_project", "restore_revision", "unpublish_project"],
+      [
+        "publish_project",
+        "restore_revision",
+        "set_expiration",
+        "unpublish_project",
+      ],
     );
     const staged = await mcp("tools/call", {
       name: "stage_project",
@@ -942,98 +947,196 @@ async function confidentialSignIn(
     await mf.dispose();
   }
 }
-test("upload links: binary file and ZIP reach a draft without passing through MCP", async () => {
-  const mf = await start(),
-    callback = "https://chatgpt.example/callback";
-  try {
-    const call = (
-      path: string,
-      init: NonNullable<Parameters<Miniflare["dispatchFetch"]>[1]> = {},
-    ) => mf.dispatchFetch(origin + path, { ...init, redirect: "manual" });
-    const form = (cookie: string, fields: Record<string, string>) => ({
+async function signedInTools(mf: Miniflare) {
+  const callback = "https://chatgpt.example/callback";
+  const call = (
+    path: string,
+    init: NonNullable<Parameters<Miniflare["dispatchFetch"]>[1]> = {},
+  ) => mf.dispatchFetch(origin + path, { ...init, redirect: "manual" });
+  const form = (cookie: string, fields: Record<string, string>) => ({
+    method: "POST",
+    headers: {
+      Origin: origin,
+      Cookie: cookie,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams(fields),
+  });
+  let r = await call(
+    "/setup",
+    form("", { token: "setup-token", password: "a secure owner password" }),
+  );
+  const cookie = r.headers.get("set-cookie")!.split(";")[0];
+  const csrf = (
+    await (await call("/", { headers: { Cookie: cookie } })).text()
+  ).match(/name="csrf" value="([^"]+)"/)![1];
+  r = await call("/oauth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      redirect_uris: [callback],
+      token_endpoint_auth_method: "none",
+    }),
+  });
+  const client = (await r.json()) as { client_id: string },
+    verifier = "e".repeat(43);
+  r = await call(
+    "/authorize?" +
+      new URLSearchParams({
+        client_id: client.client_id,
+        redirect_uri: callback,
+        response_type: "code",
+        resource: origin + "/mcp",
+        scope: "projects:read projects:write",
+        state: "s",
+        code_challenge: await challengeFor(verifier),
+        code_challenge_method: "S256",
+      }),
+    { headers: { Cookie: cookie } },
+  );
+  const handle = (await r.text()).match(/name="handle" value="([^"]+)"/)![1];
+  r = await call(
+    "/authorize",
+    form(cookie + "; " + r.headers.get("set-cookie")!.split(";")[0], {
+      csrf,
+      handle,
+      decision: "approve",
+    }),
+  );
+  r = await call("/oauth/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      client_id: client.client_id,
+      code: clientReturn(r).searchParams.get("code")!,
+      code_verifier: verifier,
+      redirect_uri: callback,
+      resource: origin + "/mcp",
+    }),
+  });
+  const { access_token } = (await r.json()) as { access_token: string };
+  const tool = async (name: string, args: unknown) => {
+    const response = await call("/mcp", {
       method: "POST",
       headers: {
-        Origin: origin,
-        Cookie: cookie,
-        "Content-Type": "application/x-www-form-urlencoded",
+        Authorization: "Bearer " + access_token,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
       },
-      body: new URLSearchParams(fields),
-    });
-    let r = await call(
-      "/setup",
-      form("", { token: "setup-token", password: "a secure owner password" }),
-    );
-    const cookie = r.headers.get("set-cookie")!.split(";")[0];
-    const csrf = (
-      await (await call("/", { headers: { Cookie: cookie } })).text()
-    ).match(/name="csrf" value="([^"]+)"/)![1];
-    r = await call("/oauth/register", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        redirect_uris: [callback],
-        token_endpoint_auth_method: "none",
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name, arguments: args },
       }),
     });
-    const client = (await r.json()) as { client_id: string },
-      verifier = "e".repeat(43);
-    r = await call(
-      "/authorize?" +
-        new URLSearchParams({
-          client_id: client.client_id,
-          redirect_uri: callback,
-          response_type: "code",
-          resource: origin + "/mcp",
-          scope: "projects:read projects:write",
-          state: "s",
-          code_challenge: await challengeFor(verifier),
-          code_challenge_method: "S256",
-        }),
-      { headers: { Cookie: cookie } },
-    );
-    const handle = (await r.text()).match(/name="handle" value="([^"]+)"/)![1];
-    r = await call(
-      "/authorize",
-      form(cookie + "; " + r.headers.get("set-cookie")!.split(";")[0], {
-        csrf,
-        handle,
-        decision: "approve",
-      }),
-    );
-    r = await call("/oauth/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "authorization_code",
-        client_id: client.client_id,
-        code: clientReturn(r).searchParams.get("code")!,
-        code_verifier: verifier,
-        redirect_uri: callback,
-        resource: origin + "/mcp",
-      }),
-    });
-    const { access_token } = (await r.json()) as { access_token: string };
-    const tool = async (name: string, args: unknown) => {
-      const response = await call("/mcp", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + access_token,
-          "Content-Type": "application/json",
-          Accept: "application/json, text/event-stream",
-        },
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          method: "tools/call",
-          params: { name, arguments: args },
-        }),
-      });
-      const result = ((await response.json()) as any).result;
-      return {
-        error: result.isError === true,
-        body: JSON.parse(result.content[0].text),
-      };
+    const result = ((await response.json()) as any).result;
+    return {
+      error: result.isError === true,
+      body: JSON.parse(result.content[0].text),
     };
+  };
+  return { call, form, cookie, csrf, tool };
+}
+test("OAuth MCP deadline takes the site offline via the alarm without further calls", async () => {
+  let versionTag = "",
+    enabled = false,
+    remote: any,
+    deployed = false,
+    calls: number[] = [];
+  const mf = await start({}, async (req) => {
+    const u = new URL(req.url),
+      path = u.pathname;
+    const ok = (result: any) => Response.json({ success: true, result });
+    if (u.hostname !== "api.cloudflare.com") return new Response("hello");
+    if (path.endsWith("/workers/subdomain")) return ok({ subdomain: "test" });
+    if (path.endsWith("/workers/workers")) {
+      if (req.method === "GET") return ok([]);
+      remote = { id: "demo", ...((await req.json()) as object) };
+      return ok(remote);
+    }
+    if (path.endsWith("/workers/workers/demo")) return ok(remote);
+    if (path.endsWith("/assets-upload-session"))
+      return ok({ jwt: "completion", buckets: [] });
+    if (path.endsWith("/deployments"))
+      return ok({
+        deployments: deployed
+          ? [{ id: "depl", versions: [{ version_id: "ver", percentage: 100 }] }]
+          : [],
+      });
+    if (path.endsWith("/versions/ver"))
+      return ok({ annotations: { "workers/message": versionTag } });
+    if (path.endsWith("/subdomain")) {
+      enabled = ((await req.json()) as { enabled: boolean }).enabled;
+      calls.push(Date.now());
+      return ok({ enabled });
+    }
+    if (req.method === "PUT") {
+      deployed = true;
+      return ok({});
+    }
+    throw Error(path);
+  });
+  try {
+    const { call, form, cookie, csrf, tool } = await signedInTools(mf);
+    const key = await call(
+      "/credentials",
+      form(cookie, { csrf, token: "fixture-for-the-local-test" }),
+    );
+    assert.equal(key.status, 303);
+    const { body: pub } = await tool("publish_project", {
+      changes: {
+        name: "party",
+        base_revision: null,
+        files: { "index.html": "hello" },
+      },
+      request_key: "smoke-test",
+      base_revision: null,
+    });
+    versionTag = pub.id;
+    const project = pub.project,
+      base_revision = pub.revision;
+    for (let i = 0; i < 40 && !enabled; i++)
+      await new Promise((r) => setTimeout(r, 500));
+    assert.equal(
+      enabled,
+      true,
+      JSON.stringify(await tool("get_operation", { operation: pub.id })),
+    );
+    const at = new Date(Date.now() + 3500).toISOString();
+    const deadline = await tool("set_expiration", {
+      project,
+      base_revision,
+      expected: null,
+      at,
+    });
+    assert.equal(deadline.body.expires_at, at, JSON.stringify(deadline));
+    const stale = await tool("set_expiration", {
+      project,
+      base_revision,
+      expected: null,
+      at: null,
+    });
+    assert.equal(stale.body.code, "conflict");
+    for (let i = 0; i < 60 && enabled; i++)
+      await new Promise((r) => setTimeout(r, 250));
+    assert.equal(enabled, false);
+    assert.equal(calls.length, 2);
+    assert.ok(calls[1] >= Date.parse(at) - 10);
+    const after = (await tool("get_project", { project })).body;
+    assert.equal(after.live, null);
+    assert.equal(after.head, base_revision);
+    assert.equal(after.expires_at, undefined);
+  } finally {
+    await mf.dispose();
+  }
+});
+
+test("upload links: binary file and ZIP reach a draft without passing through MCP", async () => {
+  const mf = await start();
+  try {
+    const { tool } = await signedInTools(mf);
     const put = (url: string, bytes: Uint8Array) =>
       mf.dispatchFetch(url, { method: "PUT", body: bytes });
 
@@ -1045,7 +1148,7 @@ test("upload links: binary file and ZIP reach a draft without passing through MC
     });
     assert.equal(link.error, false);
     assert.match(link.body.upload_url, /^https:\/\/publisher\.test\/upload\//);
-    r = await put(link.body.upload_url, png);
+    let r = await put(link.body.upload_url, png);
     assert.equal(r.status, 200);
     assert.equal(((await r.json()) as { size: number }).size, png.length);
     r = await put(link.body.upload_url, png);
@@ -1108,6 +1211,125 @@ test("upload links: binary file and ZIP reach a draft without passing through MC
       body: "x",
     });
     assert.equal(r.status, 401);
+    // Run the native Workers HTML parser through the authenticated MCP path.
+    const stagePage = async (
+      html: string,
+      extra: Record<string, string> = {},
+      spa = false,
+    ) => {
+      const result = await tool("stage_project", {
+        name: "party-" + seq++,
+        base_revision: null,
+        files: { "index.html": html, ...extra },
+        spa,
+      });
+      assert.equal(result.error, false, JSON.stringify(result.body));
+      return result.body.warnings as string[];
+    };
+    let seq = 0;
+    const synthetic = "gh" + "p_" + "A1b203".repeat(6);
+    const config = await tool("stage_project", {
+      name: "configuration",
+      base_revision: null,
+      files: { "index.html": "Hello", _headers: "/*\n  X-Test: " + synthetic },
+    });
+    assert.equal(config.error, false);
+    assert.match(config.body.warnings[0], /_headers/);
+    assert.equal(JSON.stringify(config).includes(synthetic), false);
+    const invitation = `<!doctype html><h1>Sam’s 8th birthday</h1>
+      <p>10:30 am, 12 Main Street. Door code 1234. RSVP by May 8.</p>
+      <a href="mailto:mum@example.org">mum@example.org</a>
+      <a href="tel:+12125550100">212-555-0100</a>
+      <a href="https://maps.example.org/venue.pdf">Directions</a>
+      <img src="./party%20cake.svg?v=3#slice"><a href="#rsvp">RSVP</a>
+      <form id="rsvp" action="https://example.org/signup" method="post">
+      <input type=email placeholder="Your email"><button>Send</button></form>`;
+    const birthday = await tool("publish_project", {
+      base_revision: null,
+      request_key: "birthday-invite",
+      changes: {
+        name: "birthday",
+        base_revision: null,
+        files: { "index.html": invitation, "party cake.svg": "<svg/>" },
+      },
+    });
+    assert.equal(birthday.error, false);
+    assert.equal(birthday.body.review_required, undefined);
+    assert.ok(birthday.body.id);
+    const formHtml = "<form><input type=email><button>RSVP</button></form>";
+    assert.deepEqual(
+      await stagePage(`<!-- <img src="fake.png"> -->
+      <template><img src="template.jpg"></template><pre>[insert name here]</pre>
+      <script>const sample = '<img src="example.jpg">'</script>
+      <input placeholder="[enter date here]">${formHtml}
+      <a href="/calendar">Calendar</a><a href="//cdn.example.org/file.pdf">PDF</a>
+      <img data-src="async.jpg" src="blank.gif"><img src="data:image/png;base64,AA==">`),
+      [],
+    );
+    assert.deepEqual(
+      await stagePage(
+        '<form role="search"><input type=search><button>Go</button></form><form method=dialog><input type=email><button>OK</button></form><form><input type=email><button formaction="/signup">OK</button></form>',
+      ),
+      [],
+    );
+    assert.deepEqual(
+      await stagePage(
+        '<a href="/schedule.html">Schedule</a><img src="/photos/party.jpg">',
+        { _redirects: "/photos/* https://example.org/:splat 302" },
+        true,
+      ),
+      [],
+    );
+    assert.deepEqual(
+      await stagePage(
+        '<base href="https://example.org/"><img src="offsite.png">',
+      ),
+      [],
+    );
+    assert.deepEqual(
+      await stagePage("See details", {
+        "pages/time.html":
+          '<img src="../cake.png"><a href="./venue.pdf">Map</a>',
+        "cake.png": "x",
+        "pages/venue.pdf": "x",
+      }),
+      [],
+    );
+    const findings = await stagePage(
+      '<h1>[INSERT NAME HERE]</h1><img src="cake.jpg?key=do-not-print"><img src="cake.jpg"><link rel=stylesheet href="style.css">' +
+        formHtml,
+    );
+    assert.equal(findings.length, 3, JSON.stringify(findings));
+    assert.match(findings.join(" "), /cake.jpg, style.css/);
+    assert.doesNotMatch(findings.join(" "), /do-not-print/);
+    assert.match(findings.join(" "), /replies/);
+    assert.match(findings.join(" "), /fill-in/);
+    const draft = await tool("publish_project", {
+      base_revision: null,
+      request_key: "missing-invite",
+      acknowledge_warnings: true,
+      changes: {
+        base_revision: null,
+        name: "missing",
+        files: { "index.html": '<img src="cake.jpg">' },
+      },
+    });
+    assert.equal(draft.body.review_required, true);
+    const missing = draft.body.candidate;
+    const repair = await tool("stage_project", {
+      project: missing.project,
+      candidate: missing.id,
+      base_revision: null,
+      files: { "cake.jpg": "x" },
+    });
+    assert.deepEqual(repair.body.warnings, []);
+    const remove = await tool("stage_project", {
+      project: missing.project,
+      candidate: repair.body.id,
+      base_revision: null,
+      deletes: ["cake.jpg"],
+    });
+    assert.match(remove.body.warnings[0], /cake.jpg/);
   } finally {
     await mf.dispose();
   }
@@ -1165,9 +1387,13 @@ test("the installer's key is checked, accepted once and shown as connected; owne
     const csrf = html.match(/name="csrf" value="([^"]+)"/)![1];
     const act = async (path: string, confirmation = "") =>
       (
-        await post(path, { csrf, project: "missing", confirmation }, { Cookie })
+        await post(
+          path,
+          { csrf, project: "missing", confirmation, at: "cancel" },
+          { Cookie },
+        )
       ).text();
-    for (const path of ["/undo", "/republish", "/unpublish"])
+    for (const path of ["/undo", "/republish", "/unpublish", "/expiration"])
       assert.match(await act(path), /Project not found/, path);
     assert.match(await act("/delete", "missing"), /Type the word delete/);
     assert.match(await act("/delete", " Delete "), /Project not found/);

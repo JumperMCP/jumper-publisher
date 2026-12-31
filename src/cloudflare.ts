@@ -399,6 +399,8 @@ export class Publications {
         } else if (op.kind === "unpublish") {
           if (p.owned) await this.provider.serving(p, false);
           p.live = null;
+          delete p.expires_at;
+          delete p.expiration_retry;
           store.put("project:" + p.id, p);
         } else {
           if (p.owned || store.get("remote:" + p.id))
@@ -414,6 +416,22 @@ export class Publications {
         store.put("operation:" + op.id, op);
         this.projects.collect();
         return;
+      }
+      // Stop an in-flight edit from re-enabling serving after the deadline.
+      // If activation already reached Cloudflare, reconcile that version offline.
+      const due = () =>
+        !!p.expires_at && Date.parse(p.expires_at) <= this.now();
+      if (op.state !== "published" && due()) {
+        if (op.state === "activating") {
+          await this.provider.serving(p, false);
+          p.live = null;
+          store.put("project:" + p.id, p);
+        } else
+          throw new Problem(
+            "expired_site",
+            "The site reached its offline deadline.",
+            409,
+          );
       }
       const revision = this.projects.revision(op.revision, p.id);
       if (op.state === "staged") {
@@ -433,24 +451,48 @@ export class Publications {
           500,
         );
         const current = await this.provider.active(p);
+        if (due() && current?.version !== op.version) {
+          if (p.live) await this.provider.serving(p, false);
+          op.state = "failed";
+          op.error = {
+            code: "expired_site",
+            message: "The site reached its offline deadline.",
+          };
+          p.live = null;
+          delete p.expires_at;
+          delete p.expiration_retry;
+          store.put("project:" + p.id, p);
+          store.delete("asset-upload:" + op.id);
+          store.put("operation:" + op.id, op);
+          return;
+        }
         op.deployment =
           current?.version === op.version
             ? current.deployment
             : await this.provider.activate(p, op.version, op.id);
-        await this.provider.serving(p, true);
+        const enable = !due();
+        if (enable) await this.provider.serving(p, true);
         const confirmed = await this.provider.active(p);
+        const offline = due();
+        if (offline && (enable || p.live))
+          await this.provider.serving(p, false);
         if (confirmed?.remoteVersion) op.version = confirmed.remoteVersion;
         store.transaction(() => {
           this.projects.base(this.projects.project(p.id), op.base);
           p.head = revision.id;
-          p.live = revision.id;
+          p.live = offline ? null : revision.id;
+          if (offline) {
+            delete p.expires_at;
+            delete p.expiration_retry;
+          }
           p.owned = true;
           p.count = this.projects.count(p) + 1;
           p.history = [...p.history, revision.id].slice(-LIMITS.snapshots);
           store.put("project:" + p.id, p);
           op.state = "published";
           store.delete("asset-upload:" + op.id);
-          op.reachable = false;
+          if (!offline) op.reachable = false;
+          delete op.error;
           op.attempts = 0;
           store.put("operation:" + op.id, op);
         });
@@ -485,6 +527,15 @@ export class Publications {
         (op.attempts >= 5 || (error instanceof Problem && error.status < 500))
       )
         op.state = "failed";
+      if (
+        op.kind === "unpublish" &&
+        op.state === "failed" &&
+        p.expires_at &&
+        Date.parse(p.expires_at) <= this.now()
+      ) {
+        p.expiration_retry = { at: this.now() + 300_000, operation: op.id };
+        store.put("project:" + p.id, p);
+      }
       store.put("operation:" + op.id, op);
     }
   }
