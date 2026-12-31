@@ -701,10 +701,10 @@ export class Publisher extends DurableObject<Env> {
           base_revision: p.head,
         });
         this.projects.publish(rev.id, p.head);
-      await this.schedule();
-      return this.redirect("/");
-    }
-        if (path === "/expiration") {
+        await this.schedule();
+        return this.redirect("/");
+      }
+      if (path === "/expiration") {
         const local = body.get("local");
         const at = local ? local + "Z" : body.get("at");
         requireThat(at !== null, "invalid_deadline", "Choose an end time.");
