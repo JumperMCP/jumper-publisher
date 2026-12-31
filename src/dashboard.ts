@@ -89,6 +89,13 @@ function siteDialog(
         `<button class="mini" aria-label="${e(about + " " + p.name)}">${label}</button>`,
     );
   const actions = [
+    p.live
+      ? row(
+          "Hand over a website",
+          "Give someone an independent copy. Your site stays online.",
+          `<a class="mini" href="/give?project=${e(p.id)}">Hand over</a>`,
+        )
+      : "",
     p.live && sharing
       ? row(
           "Invite someone to help",
@@ -123,18 +130,24 @@ function siteDialog(
           "Nobody can open it any more. Your files stay here.",
           send("/unpublish", "Take offline", "Take offline"),
         )
-      : p.head
+      : p.received && !p.history.length
         ? row(
-            "Put back online",
-            "Everyone with the address can see it again.",
-            send("/republish", "Put back online", "Put back online"),
+            "Publish your private copy",
+            "Make this website public at " + e(host) + ".",
+            send("/publish-copy", "Publish copy", "Publish copy of"),
           )
-        : "",
+        : p.head
+          ? row(
+              "Put back online",
+              "Everyone with the address can see it again.",
+              send("/republish", "Put back online", "Put back online"),
+            )
+          : "",
   ].join("");
   return dialog(
     "site-" + p.id,
     p.name,
-    `<p>${p.live ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer">${e(host)}</a>` : `${e(host)} <span class="muted">is offline</span>`}</p>${
+    `<p>${p.live ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer">${e(host)}</a>` : `${e(host)} <span class="muted">${p.received && !p.history.length ? "· Private copy" : "is offline"}</span>`}</p>${
       working && working.state !== "published"
         ? `<p class="warning" role="status">${e(p.name)} ${happened(working)}. You can change it again in a moment.</p>`
         : `${versionList(versions)}<ul class="lines">${actions}</ul><details class="danger"><summary>Delete for good…</summary><p>Removes “${e(p.name)}” and all its versions. This cannot be undone.${sites > 1 ? " Your other websites stay." : ""}</p>${form("/delete", csrf, hidden("project", p.id) + hidden("base", p.head) + `<div class="stack"><label for="sure-${e(p.id)}">Type delete to confirm</label><div class="inline"><input id="sure-${e(p.id)}" class="field" name="confirmation" required autocomplete="off" autocapitalize="off" pattern="\\s*[Dd][Ee][Ll][Ee][Tt][Ee]\\s*" title="Type the word delete"><button class="button">Delete for good</button></div></div>`)}</details>`
@@ -160,6 +173,7 @@ export function dashboard(input: {
   versions: (project: Project) => Version[];
   operations: Operation[];
   invitations?: Invitation[];
+  handovers?: { path: string; label: string }[];
   helpEnabled?: boolean;
   connected: boolean;
   update?: Update;
@@ -188,17 +202,22 @@ export function dashboard(input: {
         : p.live
           ? ""
           : p.head
-            ? "Offline, only you can see it"
+            ? p.received && !p.history.length
+              ? "Private copy"
+              : "Offline, only you can see it"
             : "Not online yet";
       return `<li><span aria-hidden="true" class="dot ${op ? "now" : p.live ? "" : "off"}"></span><div>${p.live ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer" title="${e(p.name)} (${e(new URL(p.url).hostname)})">${e(p.name)}</a>` : `<strong>${e(p.name)}</strong>`}${note ? `<small>${e(note)}</small>` : ""}</div>${opens("site-" + p.id, "Manage", "Manage " + p.name)}</li>`;
     })
     .join("");
-  const inbox = (input.invitations ?? [])
-    .map(
+  const inbox = [
+    ...(input.handovers ?? []).map(
+      (h) => `<a href="${e(h.path)}">${e(h.label)}</a>`,
+    ),
+    ...(input.invitations ?? []).map(
       (i) =>
         `<a href="/invitations?id=${e(i.id)}">${i.feedback ? "Read reply" : i.state === "review" ? "Review changes" : i.state === "waiting" ? "Check code" : "Invitation"} · ${e(i.name)}</a>`,
-    )
-    .join(" · ");
+    ),
+  ].join(" · ");
   const say = "Publish this page with Publisher.";
   const websites = `<section class="tile span-8" aria-label="Your websites">${tileHead("Your websites", "01")}${inbox ? `<p style="overflow-wrap:anywhere">${inbox}</p>` : ""}<div class="websites"><div class="count"><div><p class="online">${online}</p><p>online now</p></div><div><p class="places"><span>Places</span><strong>${sites.length} of ${LIMITS.projects}</strong></p><progress max="${LIMITS.projects}" value="${sites.length}" aria-label="Places used"></progress></div></div>${
     sites.length

@@ -76,6 +76,7 @@ export interface Project {
   count?: number;
   created: number;
   owned: boolean;
+  received?: boolean;
 }
 export interface Operation {
   id: string;
