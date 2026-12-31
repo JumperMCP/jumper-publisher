@@ -1,3 +1,5 @@
+import { Handovers } from "./handover";
+import { landing, ownerTransfer, receiveLogin } from "./handover-ui";
 import { Invitations } from "./invitations";
 import { ownerHelp, helperPage, screen } from "./help-ui";
 import {
@@ -52,6 +54,7 @@ export class Publisher extends DurableObject<Env> {
   private store: SqlStore;
   private projects: Projects;
   private invites: Invitations;
+  private transfers: Handovers;
   private auth: OwnerAuth;
   private credentials: Credentials;
   private cloudflare: Cloudflare;
@@ -73,6 +76,9 @@ export class Publisher extends DurableObject<Env> {
           credential,
           JSON.parse(env.REQUIRED_CF_SCOPES ?? "[]"),
         ),
+    );
+    this.transfers = new Handovers(this.projects, env.PUBLISHER_ORIGIN, () =>
+      this.auth.epoch(),
     );
     this.invites = new Invitations(this.projects, () => this.auth.epoch());
     this.cloudflare = new Cloudflare(
@@ -133,6 +139,7 @@ export class Publisher extends DurableObject<Env> {
   }
   // Signs out every AI app; used when the owner password changes or is recovered.
   private async revokeAllClients() {
+    this.transfers.collect();
     this.invites.collect();
     await revokeHelpers(this.invites, this.env);
     const oauth = oauthHelpers(this.env);
@@ -198,6 +205,7 @@ export class Publisher extends DurableObject<Env> {
       } else
         for (const op of this.publications.pending())
           await this.publications.step(op.id);
+      this.transfers.collect();
       this.invites.collect();
       await revokeHelpers(this.invites, this.env);
       this.projects.collect();
@@ -280,6 +288,20 @@ export class Publisher extends DurableObject<Env> {
   private async route(request: Request): Promise<Response> {
     const url = new URL(request.url),
       path = url.pathname;
+    if (path === "/take" && ["GET", "POST"].includes(request.method))
+      return landing(
+        this.transfers,
+        request,
+        request.method === "POST" ? await this.formData(request) : undefined,
+      );
+    const bridge = path.match(
+      /^\/bridge\/(claim|deliver|status)\/([a-f0-9-]{36})$/,
+    );
+    if (bridge && request.method === "POST") {
+      const result = await this.transfers.bridge(request, bridge[1], bridge[2]);
+      await this.schedule();
+      return result;
+    }
     if (path === "/handoff" && request.method === "POST") {
       const token =
         request.headers.get("Authorization")?.replace(/^Bearer /, "") ?? "";
@@ -456,6 +478,8 @@ export class Publisher extends DurableObject<Env> {
       }
       return this.redirect(
         returnTo.startsWith("/authorize?") ||
+          returnTo === "/receive" ||
+          /^\/give\?project=[a-f0-9-]+$/.test(returnTo) ||
           /^\/invitations\?id=[a-f0-9-]+$/.test(returnTo)
           ? returnTo
           : "/",
@@ -466,6 +490,13 @@ export class Publisher extends DurableObject<Env> {
     try {
       session = await this.auth.session(request);
     } catch (error) {
+      if (request.method === "GET" && path === "/receive")
+        return receiveLogin();
+      if (request.method === "GET" && path === "/give")
+        return page(
+          "Sign in to hand over a site",
+          ownerLogin(url.pathname + url.search),
+        );
       if (
         request.method === "GET" &&
         (path === "/authorize" || path === "/invitations")
@@ -479,6 +510,25 @@ export class Publisher extends DurableObject<Env> {
       if (request.method === "GET" && path === "/")
         return this.redirect("/login");
       throw error;
+    }
+    if (path === "/give" || path === "/receive") {
+      requireThat(
+        ["GET", "POST"].includes(request.method),
+        "method",
+        "Use GET or POST.",
+        405,
+      );
+      const body =
+        request.method === "POST" ? await this.formData(request) : undefined;
+      if (body)
+        await this.auth.mutate(
+          request,
+          this.env.PUBLISHER_ORIGIN,
+          body.get("csrf") ?? "",
+        );
+      const res = await ownerTransfer(this.transfers, url, session.csrf, body);
+      if (body) await this.schedule();
+      return res;
     }
     if (path === "/invitations") {
       requireThat(
@@ -627,6 +677,33 @@ export class Publisher extends DurableObject<Env> {
         await this.saveKey(body.get("token") ?? "");
         return this.redirect("/");
       }
+      if (path === "/publish-copy") {
+        const p = this.projects.project(body.get("project") ?? "");
+        requireThat(
+          p.received &&
+            !p.history.length &&
+            p.head &&
+            p.head === body.get("base") &&
+            !p.live,
+          "changed",
+          "Open the current private copy.",
+          409,
+        );
+        const source = this.projects.revision(p.head, p.id);
+        requireThat(
+          !source.warnings.length,
+          "review",
+          "Ask your AI to review the warnings on this copy before publishing.",
+          409,
+        );
+        const rev = await this.projects.stage({
+          project: p.id,
+          base_revision: p.head,
+        });
+        this.projects.publish(rev.id, p.head);
+        await this.schedule();
+        return this.redirect("/");
+      }
       if (path === "/expiration") {
         const local = body.get("local");
         const at = local ? local + "Z" : body.get("at");
@@ -701,6 +778,26 @@ export class Publisher extends DurableObject<Env> {
           invitations: this.invites
             .all()
             .filter((i) => this.invites.current(i)),
+          handovers: [
+            ...this.transfers.outgoing().map((x) => ({
+              path: "/give?id=" + x.id,
+              label:
+                (x.delivered
+                  ? "Check delivery"
+                  : x.code
+                    ? "Compare code"
+                    : "Handover") +
+                " · " +
+                this.projects.project(x.project).name,
+            })),
+            ...this.transfers
+              .incoming()
+              .filter((x) => !x.project)
+              .map((x) => ({
+                path: "/receive?id=" + x.id,
+                label: "Receive site · " + new URL(x.source).hostname,
+              })),
+          ],
           helpEnabled: this.store.get<boolean>("help-enabled"),
           versions: (p) => this.projects.versions(p),
           operations,

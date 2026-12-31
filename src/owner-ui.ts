@@ -12,6 +12,8 @@ export const setupHelp = `<h2>Good to know</h2><dl class="lines"><div><dt><stron
 export function ownerLogin(returnTo = "/", error = "") {
   const destination =
     returnTo.startsWith("/authorize?") ||
+    returnTo === "/receive" ||
+    /^\/give\?project=[a-f0-9-]+$/.test(returnTo) ||
     /^\/invitations\?id=[a-f0-9-]+$/.test(returnTo)
       ? returnTo
       : "/";

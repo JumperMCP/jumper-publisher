@@ -129,6 +129,7 @@ export function screen(
   body: string,
   headers?: HeadersInit,
   status = 200,
+  extraScript = "",
 ) {
   const res = documentPage({
     status,
@@ -168,10 +169,14 @@ export function screen(
  .inline .button{margin:0}time{font-weight:600}
  @media(max-width:650px){.sheet{padding:12px 16px}.masthead{display:flex;justify-content:space-between}.masthead small{font-size:12px}.inline{flex-wrap:wrap}.inline .field{min-width:120px}}
  `,
-    script: js,
-    masthead: "<small>Page review</small>",
+    script: js + extraScript,
+    masthead: extraScript
+      ? "<small>Website handover</small>"
+      : "<small>Page review</small>",
     main: `<h1>${e(title)}</h1>${body}`,
-    footer: "The site owner decides what goes live.",
+    footer: extraScript
+      ? "Each owner controls their own site."
+      : "The site owner decides what goes live.",
     csp:
       "img-src data:; form-action 'self'" +
       (body.includes("<iframe ") ? "; frame-src 'self'" : ""),

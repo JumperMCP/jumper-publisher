@@ -185,6 +185,26 @@ VS Code and other clients that read the **Official MCP Registry**, fill from you
 
 --- 
 
+## Hand over a website
+
+Your designer made a site. You want to keep working on it with your own AI.
+
+1. The sender asks their AI “Help me hand over the party site” or chooses **Manage → Hand over**. They check the file list and send the invitation through your usual conversation. Keep this link private. It lets the holder see editable text from the start page.
+2. Open the invitation. Visit the site or choose **Try a change** to rewrite one heading or paragraph before signing up. Keep the tab open while you set up your copy.
+3. Paste your own Publisher address or its connection address. If you’re starting from scratch, **I need Publisher** opens the steps to create a Cloudflare account, verify your email and install Publisher. Return to the invitation with the address under **Your AI apps**. You can connect an AI later.
+4. In your own Publisher, check the sender and wording. Choose **Accept private copy**. Send the short code back through your usual conversation. The sender checks it against their screen and chooses **Send copy**.
+5. Your site arrives privately with your change. Try “Open my copy of the party site. Change the RSVP date to Friday and show me first.” A fresh chat can find the project. You can also use **Manage → Publish copy** once your publishing key is connected.
+
+The sender controls the original. **Check publication** shows the new address once the receiving Publisher confirms it is reachable. The sender can then take the old site offline. Custom domains and external services need separate arrangements.
+
+### Handover pilot
+
+Both installations need this version and a standard Publisher workers.dev address. Invitations last seven days and cover one live static snapshot up to 8 MiB. Changing the source before delivery, going offline or recovering the sending account closes the invitation. The recipient can decline before delivery. Each side can retry an interrupted exchange. The recipient controls the delivered copy independently.
+
+All current files transfer, including unlinked files, headers and redirects. Review the list and remove private material before starting. History, account credentials, AI connections and private replies stay in their original installation. Only accept sites from people you trust. The receiving installation checks the manifest and file hashes before importing. The original address stays with the sender.
+
+The owner's `get_project` returns a `handover_url` for live sites. This opens an authenticated decision. Share the resulting invitation directly with the recipient and keep it out of chat. On receipt, `list_projects` and `get_project` expose the new private project with `received: true`, its editable `head` and `live: null`.
+
 ## Invite someone to help
 
 Robin knows when swimming practice ends. You want to know whether the birthday party starts too early.

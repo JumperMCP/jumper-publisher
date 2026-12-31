@@ -224,14 +224,19 @@ export async function handleMcp(request: Request, services: ToolServices) {
   tool(
     "get_project",
     "Get project",
-    "Read the current manifest and paginated publication history.",
+    "Read the current manifest and paginated publication history. For a handover, give the owner the handover_url to approve sharing in their own browser. A received project with no live URL and no history is private. Read it like any other project and ask before publishing.",
     {
       project: z.string(),
       history_offset: z.number().int().nonnegative().optional(),
     },
     true,
     false,
-    (a) => projects.get(a.project, a.history_offset),
+    (a) => {
+      const p = projects.get(a.project, a.history_offset);
+      return p.live
+        ? { ...p, handover_url: env.PUBLISHER_ORIGIN + "/give?project=" + p.id }
+        : p;
+    },
   );
   tool(
     "read_feedback",

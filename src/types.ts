@@ -76,6 +76,7 @@ export interface Project {
   count?: number;
   created: number;
   owned: boolean;
+  received?: boolean;
   /** One-shot, project-wide UTC deadline. Absent means keep online. */
   expires_at?: string;
   expiration_retry?: { at: number; operation: string };
