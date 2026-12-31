@@ -486,6 +486,7 @@ export class Publications {
             delete p.expiration_retry;
           }
           p.owned = true;
+          p.count = this.projects.count(p) + 1;
           p.history = [...p.history, revision.id].slice(-LIMITS.snapshots);
           store.put("project:" + p.id, p);
           op.state = "published";

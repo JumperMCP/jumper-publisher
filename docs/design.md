@@ -14,6 +14,7 @@ The installer and the control panel share one design, in [src/style.ts](../src/s
 
 - Dialogs use the browser's popover feature and need no script. The control panel's one script ([src/owner-script.ts](../src/owner-script.ts)) adds copy buttons, local times and live progress. Styles and scripts are allowed by a per-response nonce.
 - **Undo** publishes the version before the current one as a new version, so undoing twice returns to where you were.
+- **Versions.** Manage shows the current version, the version it started from and the files that changed. Earlier versions are folded below it. The last 20 are kept.
 - **Take offline** and **Put back online** switch the website's public address off and on. Neither creates a version.
 - The picture in the installer is `publisher-dandelion.webp`, made from `marketing/publisher-dandelion.svg`. It has no text and shows a neighborhood, not a planet.
 - Website addresses in the control panel are classic link blue.

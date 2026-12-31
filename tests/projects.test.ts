@@ -199,6 +199,129 @@ test("warnings keep combined candidates private and bounded reads/search identif
   );
   assert.equal(f.projects.search(r.project, "hello").next_cursor, 50);
 });
+test("whole files that may be old copies stay private until the current one was read", async () => {
+  const f = fixture(),
+    logo = (n: number) => new Uint8Array([255, n]);
+  const first = await f.projects.stage(
+    {
+      name: "copies",
+      base_revision: null,
+      files: { "index.html": "one", "about.html": "about" },
+    },
+    new Map([["logo.png", logo(1)]]),
+  );
+  await publish(f, first);
+  const id = first.project;
+  // Nothing newer exists yet, so a replacement cannot lose work.
+  const second = await f.projects.stage(
+    { project: id, base_revision: first.id, files: { "index.html": "two" } },
+    new Map([["logo.png", logo(2)]]),
+  );
+  assert.deepEqual(second.warnings, []);
+  await publish(f, second);
+
+  // The right base, but the content comes from the first version.
+  const change = {
+    project: id,
+    base_revision: second.id,
+    files: { "index.html": "one, edited", "about.html": "about, edited" },
+  };
+  const stale = await f.projects.stage(
+    change,
+    new Map([["logo.png", logo(1)]]),
+  );
+  assert.deepEqual(stale.unread, ["logo.png", "index.html"]);
+  assert.throws(() => f.projects.publish(stale.id, second.id), /Review/);
+  const combined = await f.projects.combined(change, "stale-request");
+  assert.equal(combined.state, "staged");
+
+  // The receipt of the old version does not help, and drafts keep the warning.
+  const receipt = async (revision?: string) => {
+    const read = await f.projects.readFile(id, revision, "index.html");
+    assert.ok("read_receipt" in read);
+    return read.read_receipt;
+  };
+  const again = (receipts: string[]) =>
+    f.projects.stage({
+      project: id,
+      base_revision: second.id,
+      candidate: stale.id,
+      read_receipts: receipts,
+    });
+  assert.equal((await again([await receipt(first.id)])).warnings.length, 2);
+  assert.deepEqual((await again([await receipt()])).unread, ["logo.png"]);
+  const part = await f.projects.readFile(id, undefined, "index.html", 0, 1);
+  assert.ok(!("read_receipt" in part), "only reading to the end counts");
+
+  const patched = await f.projects.stage({
+    project: id,
+    base_revision: second.id,
+    patches: [{ path: "index.html", old_string: "two", new_string: "three" }],
+  });
+  assert.deepEqual(patched.warnings, []);
+  const read = await f.projects.stage(
+    { ...change, read_receipts: [await receipt()] },
+    new Map([["logo.png", logo(3)]]),
+  );
+  assert.deepEqual(read.warnings, []);
+});
+test("versions name their starting point and files, also after an undo and beyond the kept history", async () => {
+  const f = fixture();
+  let last = await f.projects.stage({
+    name: "versions",
+    base_revision: null,
+    files: { "index.html": "0", "old.html": "old" },
+  });
+  await publish(f, last);
+  const id = last.project;
+  const draft = await f.projects.stage({
+    project: id,
+    base_revision: last.id,
+    files: { "new.html": "new" },
+    deletes: ["old.html"],
+  });
+  // A later draft counts everything since the published version.
+  last = await f.projects.stage({
+    project: id,
+    base_revision: last.id,
+    candidate: draft.id,
+    files: { "index.html": "1" },
+  });
+  await publish(f, last);
+  const undo = await f.projects.restore(id, last.id);
+  for (let i = 0; i < 4; i++) await f.publications.step(undo.id);
+  const [third, second, first] = f.projects.versions(f.projects.project(id));
+  assert.equal(first.from, null);
+  assert.deepEqual(first.files!.added, ["index.html", "old.html"]);
+  assert.deepEqual([second.number, second.from], [2, 1]);
+  assert.deepEqual(second.files, {
+    added: ["new.html"],
+    edited: ["index.html"],
+    removed: ["old.html"],
+  });
+  assert.deepEqual([third.number, third.from, third.restored], [3, 2, 1]);
+  assert.deepEqual(third.files!.removed, ["new.html"]);
+
+  // Websites from before 0.1.30 have no count yet.
+  const project = f.projects.project(id);
+  delete project.count;
+  f.store.put("project:" + id, project);
+  let head = project.head;
+  for (let i = 0; i < LIMITS.snapshots; i++) {
+    const next = await f.projects.stage({
+      project: id,
+      base_revision: head,
+      files: { "index.html": "round " + i },
+    });
+    await publish(f, next);
+    head = next.id;
+  }
+  const kept = f.projects.versions(f.projects.project(id));
+  assert.equal(kept.length, LIMITS.snapshots);
+  assert.equal(kept[0].number, 3 + LIMITS.snapshots);
+  assert.equal(kept.at(-1)!.number, 4);
+  assert.equal(kept.at(-1)!.files, undefined);
+});
 test("undo includes serving settings; unpublish retains state; confirmed deletion collects blobs", async () => {
   const f = fixture(),
     r = await f.projects.stage({

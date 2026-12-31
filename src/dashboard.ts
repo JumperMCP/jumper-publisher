@@ -1,5 +1,6 @@
-import type { Projects } from "./projects";
-import type { Operation } from "./types";
+import type { Invitation } from "./invitations";
+import type { Projects, Version } from "./projects";
+import type { Operation, Project } from "./types";
 import type { Update } from "./updates";
 import { LIMITS, MiB } from "./types";
 import { loopbackCallback } from "./oauth-policy";
@@ -47,6 +48,29 @@ function happened(op: Operation) {
   return settled(op) ? done : doing;
 }
 
+const names = (paths: string[]) =>
+  paths
+    .slice(0, 3)
+    .map((path) => `<span class="file">${e(path)}</span>`)
+    .join(", ") + (paths.length > 3 ? ` and ${paths.length - 3} more` : "");
+function versionRow(v: Version, current: boolean) {
+  const files = v.files && [
+    v.files.edited.length ? `Edited: ${names(v.files.edited)}.` : "",
+    v.files.added.length ? `Added: ${names(v.files.added)}.` : "",
+    v.files.removed.length ? `Removed: ${names(v.files.removed)}.` : "",
+  ];
+  const what = files
+    ? files.filter(Boolean).join(" ") || "Same files as before."
+    : "The version before it is no longer kept.";
+  const origin =
+    v.from === null ? "the first one" : `changed from version ${v.from}`;
+  return `<li class="row"><div><strong>Version ${v.number}${current ? " (current)" : ""}</strong>, ${origin}<small>${v.restored ? `Brought back version ${v.restored}. ` : ""}${what}</small></div>${time(v.created)}</li>`;
+}
+function versionList([current, ...earlier]: Version[]) {
+  if (!current) return "";
+  return `<ul class="lines">${versionRow(current, true)}</ul>${earlier.length ? `<details class="small"><summary>Earlier versions (${earlier.length})</summary><ul class="lines">${earlier.map((v) => versionRow(v, false)).join("")}</ul></details>` : ""}`;
+}
+
 function deadline(p: Listed) {
   if (!p.expires_at) return "";
   if (p.expiration_retry) return "Takedown failed. Retrying automatically.";
@@ -79,9 +103,11 @@ function expiration(p: Listed, csrf: string) {
 
 function siteDialog(
   p: Listed,
+  versions: Version[],
   csrf: string,
   working: Operation | undefined,
   sites: number,
+  sharing: boolean,
 ) {
   const host = new URL(p.url).hostname;
   const send = (action: string, label: string, about: string) =>
@@ -93,6 +119,13 @@ function siteDialog(
         `<button class="mini" aria-label="${e(about + " " + p.name)}">${label}</button>`,
     );
   const actions = [
+    p.live && sharing
+      ? row(
+          "Invite someone to help",
+          "Review their text changes before publishing.",
+          `<a class="mini" href="/invitations?project=${e(p.id)}">Invite</a>`,
+        )
+      : "",
     p.live
       ? row(
           "Copy the address",
@@ -134,7 +167,7 @@ function siteDialog(
     `<p>${p.live ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer">${e(host)}</a>` : `${e(host)} <span class="muted">is offline</span>`}</p>${
       working && working.state !== "published"
         ? `<p class="warning" role="status">${e(p.name)} ${happened(working)}. You can change it again in a moment.</p>`
-        : `<ul class="lines">${actions}</ul>${p.live ? expiration(p, csrf) : ""}<details class="danger"><summary>Delete for good…</summary><p>Removes “${e(p.name)}” and all its versions. This cannot be undone.${sites > 1 ? " Your other websites stay." : ""}</p>${form("/delete", csrf, hidden("project", p.id) + hidden("base", p.head) + `<div class="stack"><label for="sure-${e(p.id)}">Type delete to confirm</label><div class="inline"><input id="sure-${e(p.id)}" class="field" name="confirmation" required autocomplete="off" autocapitalize="off" pattern="\\s*[Dd][Ee][Ll][Ee][Tt][Ee]\\s*" title="Type the word delete"><button class="button">Delete for good</button></div></div>`)}</details>`
+        : `${versionList(versions)}<ul class="lines">${actions}</ul>${p.live ? expiration(p, csrf) : ""}<details class="danger"><summary>Delete for good…</summary><p>Removes “${e(p.name)}” and all its versions. This cannot be undone.${sites > 1 ? " Your other websites stay." : ""}</p>${form("/delete", csrf, hidden("project", p.id) + hidden("base", p.head) + `<div class="stack"><label for="sure-${e(p.id)}">Type delete to confirm</label><div class="inline"><input id="sure-${e(p.id)}" class="field" name="confirmation" required autocomplete="off" autocapitalize="off" pattern="\\s*[Dd][Ee][Ll][Ee][Tt][Ee]\\s*" title="Type the word delete"><button class="button">Delete for good</button></div></div>`)}</details>`
     }`,
   );
 }
@@ -154,7 +187,10 @@ export function dashboard(input: {
   version: string;
   csrf: string;
   projects: ReturnType<Projects["list"]>;
+  versions: (project: Project) => Version[];
   operations: Operation[];
+  invitations?: Invitation[];
+  helpEnabled?: boolean;
   connected: boolean;
   update?: Update;
   receipt: unknown;
@@ -187,8 +223,14 @@ export function dashboard(input: {
       return `<li><span aria-hidden="true" class="dot ${op ? "now" : p.live ? "" : "off"}"></span><div>${p.live ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer" title="${e(p.name)} (${e(new URL(p.url).hostname)})">${e(p.name)}</a>` : `<strong>${e(p.name)}</strong>`}${note ? `<small>${e(note)}</small>` : p.live && p.expires_at ? `<small>${deadline(p)}</small>` : ""}</div>${opens("site-" + p.id, "Manage", "Manage " + p.name)}</li>`;
     })
     .join("");
+  const inbox = (input.invitations ?? [])
+    .map(
+      (i) =>
+        `<a href="/invitations?id=${e(i.id)}">${i.state === "review" ? "Review changes" : i.state === "waiting" ? "Check code" : "Invitation"} · ${e(i.name)}</a>`,
+    )
+    .join(" · ");
   const say = "Publish this page with Publisher.";
-  const websites = `<section class="tile span-8" aria-label="Your websites">${tileHead("Your websites", "01")}<div class="websites"><div class="count"><div><p class="online">${online}</p><p>online now</p></div><div><p class="places"><span>Places</span><strong>${sites.length} of ${LIMITS.projects}</strong></p><progress max="${LIMITS.projects}" value="${sites.length}" aria-label="Places used"></progress></div></div>${
+  const websites = `<section class="tile span-8" aria-label="Your websites">${tileHead("Your websites", "01")}${inbox ? `<p style="overflow-wrap:anywhere">${inbox}</p>` : ""}<div class="websites"><div class="count"><div><p class="online">${online}</p><p>online now</p></div><div><p class="places"><span>Places</span><strong>${sites.length} of ${LIMITS.projects}</strong></p><progress max="${LIMITS.projects}" value="${sites.length}" aria-label="Places used"></progress></div></div>${
     sites.length
       ? `<ul class="sites ${sites.length > 12 ? "many" : ""}">${siteRows}</ul>`
       : `<div class="first"><h3>Your first website<br>starts in a chat.</h3><p>Make something in Claude, ChatGPT or another AI app. When you like it, say this in the same chat:</p><div class="inline"><span class="quote">“${say}”</span>${copy(say, "Copy the sentence", "button line")}</div><p class="small muted">Its name and address will then appear here.</p></div>`
@@ -230,7 +272,20 @@ export function dashboard(input: {
         hidden("enabled", input.localSignIn ? "false" : "true") +
           `<button class="mini" aria-label="${input.localSignIn ? "Turn off" : "Allow"} AI apps on this computer">${input.localSignIn ? "Turn off" : "Allow"}</button>`,
       );
-  const settings = `<section class="tile span-5" id="settings" aria-label="Settings">${tileHead("Settings", "04")}<ul class="lines">${row(`Publishing key: ${connected ? "connected" : "missing"}`, "Lets Publisher put websites online.", opens("key", connected ? "Replace" : "Add", (connected ? "Replace" : "Add") + " publishing key"))}${row("Password", "Opens this page and connects AI apps.", opens("password", "Change", "Change password"))}${row(`AI apps on this computer: ${input.localSignIn ? "allowed" : "off"}`, input.localSignIn ? "Approve only sign-ins you just started yourself." : "Only needed for Claude Code, Codex and Cursor.", localToggle)}${row("About this Publisher", `Version ${e(input.version)}, updates and details for support.`, opens("about", "Show", "Show details about this Publisher"))}</ul></section>`;
+  const sharing =
+    input.helpEnabled === undefined
+      ? ""
+      : row(
+          "Invitations",
+          input.helpEnabled ? "Turning off closes all invitations." : "Off",
+          form(
+            "/invitations",
+            csrf,
+            hidden("action", input.helpEnabled ? "disable" : "enable") +
+              `<button class="mini">${input.helpEnabled ? "Turn off" : "Turn on"}</button>`,
+          ),
+        );
+  const settings = `<section class="tile span-5" id="settings" aria-label="Settings">${tileHead("Settings", "04")}<ul class="lines">${sharing}${row(`Publishing key: ${connected ? "connected" : "missing"}`, "Lets Publisher put websites online.", opens("key", connected ? "Replace" : "Add", (connected ? "Replace" : "Add") + " publishing key"))}${row("Password", "Opens this page and connects AI apps.", opens("password", "Change", "Change password"))}${row(`AI apps on this computer: ${input.localSignIn ? "allowed" : "off"}`, input.localSignIn ? "Approve only sign-ins you just started yourself." : "Only needed for Claude Code, Codex and Cursor.", localToggle)}${row("About this Publisher", `Version ${e(input.version)}, updates and details for support.`, opens("about", "Show", "Show details about this Publisher"))}</ul></section>`;
 
   const newer =
     update?.state === "review" &&
@@ -308,7 +363,16 @@ export function dashboard(input: {
   const noticeTile = `<section class="tile span-3 notice ${notice.now ? "now" : ""}" aria-label="${e(notice.top)}"><div class="tile-head"><h2>${e(notice.top)}</h2><span class="index">05</span></div><div><strong>${e(notice.big)}</strong><p class="small">${e(notice.text)}${notice.checked === undefined ? "" : ` Last checked ${time(notice.checked)}.`}</p></div><div class="stack">${notice.action}</div></section>`;
 
   const dialogs = [
-    ...sites.map((p) => siteDialog(p, csrf, working.get(p.id), sites.length)),
+    ...sites.map((p) =>
+      siteDialog(
+        p,
+        input.versions(p),
+        csrf,
+        working.get(p.id),
+        sites.length,
+        input.helpEnabled !== false,
+      ),
+    ),
     dialog(
       "key",
       connected ? "Replace your publishing key" : "Add your publishing key",

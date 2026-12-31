@@ -54,6 +54,10 @@ export interface Revision {
   settings: Settings;
   created: number;
   warnings: string[];
+  /** Whole-file replacements that may come from an old copy of the website. */
+  unread?: string[];
+  /** Number of the version that an undo brought back. */
+  restored?: number;
   changes?: {
     added: string[];
     modified: string[];
@@ -68,6 +72,8 @@ export interface Project {
   head: string | null;
   live: string | null;
   history: string[];
+  /** Versions published so far. Unset until the first publish after 0.1.29. */
+  count?: number;
   created: number;
   owned: boolean;
   /** One-shot, project-wide UTC deadline. Absent means keep online. */
@@ -103,6 +109,7 @@ export interface StageInput {
   base_revision: string | null;
   files?: Record<string, string>;
   deletes?: string[];
+  read_receipts?: string[];
   patches?: Patch[];
   spa?: boolean;
 }
@@ -120,6 +127,7 @@ export interface Env {
   PUBLISHER: DurableObjectNamespace<import("./publisher").Publisher>;
   OAUTH_KV: KVNamespace;
   PUBLISHER_ORIGIN: string;
+  HELPER_AI?: string;
   ACCOUNT_ID: string;
   ACCOUNT_SUBDOMAIN: string;
   INSTALLATION_ID: string;
