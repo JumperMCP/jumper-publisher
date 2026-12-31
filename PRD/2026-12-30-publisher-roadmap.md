@@ -47,6 +47,36 @@ Take the homepage’s invitation to skip the reading seriously. A person should 
 
 **Proof.** The owner can explain who may publish and finish a correction without sharing credentials or remembering to revoke access.
 
+#### Collaboration priorities within the invitation pilot
+
+A birthday page may belong to one person while someone else knows when swimming practice ends. That person should be able to help on the strength of what they know. As with Awesome List Builder, the useful contribution is their judgment. Publisher handles the mechanics. A question worth testing with helpers is **“Could you check the time?”** The invitation itself can do the explaining.
+
+[Pi Roam’s live feedback demo](https://www.youtube.com/watch?v=4f5IDVTUNkg&t=185s) shows why it helps to keep the answer beside the work. In Publisher, a page and its current version give people enough shared context to work at different times and with different AI apps.
+
+**1 · Could you check this?** Ship together with 2.
+
+- **Why.** A helper may know a time is wrong without knowing the right wording. Requiring a replacement loses that expertise. Cloudflare MCP can host a form, but an agent would still have to build private delivery, bind each answer to the invited person and page, and close access on submission.
+- **Publisher.** Use the existing invitation. Show the owner's question, the page and two quick answers. **Looks good** finishes in one tap. **Something’s wrong** takes a short note, optionally attached to a passage. Keep precise wording changes available. The helper needs only a browser.
+- **Proof.** A helper can flag a scheduling conflict on a phone without writing copy. A positive answer ends the task without a follow-up message.
+
+**2 · Let my AI pick up the answer.** The other half of 1.
+
+- **Why.** Today the owner often becomes the courier between a family chat and an AI chat. Cloudflare can store an answer. A fresh agent still needs to know where to find it, whose answer it is, which version it concerns and whether it still applies.
+- **Publisher.** Keep one private reply in the owner’s installation. An owner can read it in the Cockpit or ask “What did Robin say about Field Day?” in a fresh chat. Return the reply with the original question, passage if selected, version and time. Treat the reply as someone’s observation. The owner decides on any subsequent change. Close obsolete requests automatically.
+- **Proof.** Switch AI clients after sending the invitation. Recover the right reply without copying a message. Reading it leaves the live page untouched. After a new version, the old answer drops out.
+
+**3 · Suggest a change in place.** Follow the first pilot.
+
+- **Why.** Matching a sentence in an editing form to a busy page takes work, especially when the same words occur twice. A frontier agent can generate an overlay, but reliably mapping a rendered selection to one editable source passage across versions and isolating site scripts from the owner interface takes dedicated work.
+- **Publisher.** Open a private preview at phone or desktop size. Tap the words to comment or suggest a replacement. Resolve the selection against the pinned version and show the same context to the owner. Fall back to a page note when the mapping is uncertain.
+- **Proof.** On a page with two identical dates, a helper selects the second and the owner sees exactly which one would change.
+
+**4 · Let the next person’s agent take over.** Continue with [website handover](#05--hand-over-a-website).
+
+- **Why.** A review sometimes ends with “I’ll look after the site from here.” Cloudflare MCP in one account cannot establish the recipient’s intent, transfer the right work to another account and verify that their next chat can edit it without a separate agreement between the two installations.
+- **Publisher.** Offer handover only when ownership should change. Reuse the familiar link and confirmation pattern with fresh approval from both sides. Deliver the current working site and serving rules. Keep private replies behind. Confirm the recipient can make a first edit before offering to retire the original.
+- **Proof.** The recipient completes the first requested change with their own agent. Nobody exchanges a ZIP, credentials or an account role.
+
 ### 04 · Private sharing
 
 **“Only the parents on this list should see it.”** Remove the work of designing an access policy and checking every way around it.
