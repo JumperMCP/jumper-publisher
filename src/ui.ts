@@ -1,3 +1,4 @@
+import { activityScript, continuation } from "./continuation";
 import { cloudflareBadge, publisherMark } from "./owner-assets";
 import { ownerScript } from "./owner-script";
 import { ownerStyle } from "./style";
@@ -53,6 +54,7 @@ export function page(
     status?: number;
     headers?: HeadersInit;
     formRedirect?: string;
+    setup?: "setup" | "finish";
     cockpit?: boolean;
     aside?: string;
     signOut?: string;
@@ -62,7 +64,13 @@ export function page(
   return documentPage({
     title: `${title ? title + " · " : ""}Jumper Publisher`,
     style: ownerStyle,
-    script: cockpit ? ownerScript : undefined,
+    script: cockpit
+      ? activityScript + ownerScript
+      : options.setup
+        ? continuation(options.setup)
+        : body.includes('id="last-activity"')
+          ? activityScript
+          : undefined,
     mark: publisherMark,
     masthead: `<p>Your private control panel<br>${cockpit ? "Only you can see this page" : "In your own Cloudflare account"}</p><div class="masthead-end">${signOut}<img class="cloudflare-badge" src="${cloudflareBadge}" width="254" height="88" alt="Protected by Cloudflare"></div>`,
     main: cockpit

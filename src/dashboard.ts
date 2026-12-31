@@ -203,7 +203,7 @@ export function dashboard(input: {
   versions: (project: Project) => Version[];
   operations: Operation[];
   invitations?: Invitation[];
-  handovers?: { path: string; label: string }[];
+  handovers?: { path: string; label: string; activity?: string }[];
   helpEnabled?: boolean;
   connected: boolean;
   update?: Update;
@@ -239,6 +239,20 @@ export function dashboard(input: {
       return `<li><span aria-hidden="true" class="dot ${op ? "now" : p.live ? "" : "off"}"></span><div>${p.live ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer" title="${e(p.name)} (${e(new URL(p.url).hostname)})">${e(p.name)}</a>` : `<strong>${e(p.name)}</strong>`}${note ? `<small>${e(note)}</small>` : p.live && p.expires_at ? `<small>${deadline(p)}</small>` : ""}</div>${opens("site-" + p.id, "Manage", "Manage " + p.name)}</li>`;
     })
     .join("");
+  const states = [
+    ...(input.handovers ?? []).map((h) => h.activity),
+    ...(input.invitations ?? []).map((i) =>
+      i.feedback || i.state === "review" || i.state === "waiting"
+        ? "review"
+        : i.state === "sent"
+          ? "shared"
+          : "opened",
+    ),
+  ];
+  const summaryState =
+    ["review", "published", "received", "opened", "shared"].find((v) =>
+      states.includes(v),
+    ) ?? "";
   const inbox = [
     ...(input.handovers ?? []).map(
       (h) => `<a href="${e(h.path)}">${e(h.label)}</a>`,
@@ -249,7 +263,7 @@ export function dashboard(input: {
     ),
   ].join(" · ");
   const say = "Publish this page with Publisher.";
-  const websites = `<section class="tile span-8" aria-label="Your websites">${tileHead("Your websites", "01")}${inbox ? `<p style="overflow-wrap:anywhere">${inbox}</p>` : ""}<div class="websites"><div class="count"><div><p class="online">${online}</p><p>online now</p></div><div><p class="places"><span>Places</span><strong>${sites.length} of ${LIMITS.projects}</strong></p><progress max="${LIMITS.projects}" value="${sites.length}" aria-label="Places used"></progress></div></div>${
+  const websites = `<section class="tile span-8" aria-label="Your websites" data-activity="${summaryState}">${tileHead("Your websites", "01")}${inbox ? `<p style="overflow-wrap:anywhere">${inbox}</p>` : ""}<div class="websites"><div class="count"><div><p class="online">${online}</p><p>online now</p></div><div><p class="places"><span>Places</span><strong>${sites.length} of ${LIMITS.projects}</strong></p><progress max="${LIMITS.projects}" value="${sites.length}" aria-label="Places used"></progress></div></div>${
     sites.length
       ? `<ul class="sites ${sites.length > 12 ? "many" : ""}">${siteRows}</ul>`
       : `<div class="first"><h3>Your first website<br>starts in a chat.</h3><p>Make something in Claude, ChatGPT or another AI app. When you like it, say this in the same chat:</p><div class="inline"><span class="quote">“${say}”</span>${copy(say, "Copy the sentence", "button line")}</div><p class="small muted">Its name and address will then appear here.</p></div>`

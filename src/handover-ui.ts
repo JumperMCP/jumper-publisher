@@ -1,3 +1,4 @@
+import { publisherOrigin } from "./continuation";
 import { Handovers } from "./handover";
 import { screen, redirect } from "./help-ui";
 import { escapeHtml as e, form, hidden } from "./ui";
@@ -34,6 +35,21 @@ const script = `(()=>{
  if(hash)history.replaceState(null,"",location.pathname+location.search);
  const start=q("#try");
  if(start){
+   const peerPattern=${publisherOrigin};
+   const resume=new URLSearchParams(hash);
+   const key="jp-outgoing";
+   if(resume.has("flow")){
+     start.disabled=true;
+     q("#info").textContent="Open the original invitation again and choose I already use Publisher.";
+     try{
+       const saved=JSON.parse(sessionStorage.getItem(key)||"null");
+       const to=resume.get("to");
+       if(!saved||saved.until<=Date.now()||saved.flow!==resume.get("flow")||!peerPattern.test(to)||to===location.origin)return;
+       sessionStorage.removeItem(key);
+       location.replace(to+"/receive#"+saved.ticket);
+     }catch{}
+     return;
+   }
    const id=new URL(location.href).searchParams.get("id");
    const secret=hash;
    if(!secret){start.disabled=true;q("#info").textContent="Open the complete link from the sender."}
@@ -53,18 +69,32 @@ const script = `(()=>{
      edit.oninput=()=>{list.disabled=edit.value.trim()!==d.parts[list.selectedIndex].text};
      q("#reset").onclick=()=>{show();list.disabled=false};
      list.onchange=show;show();
-     q("#continue").onsubmit=event=>{
-       event.preventDefault();
-       try{
-         const peer=new URL(q("#address").value.trim());
-         if(!/^https:\\/\\/(publisher-[0-9a-f]{8}|chatgpt-publisher)\\.[a-z0-9-]+\\.workers\\.dev$/.test(peer.origin)||peer.origin===location.origin||peer.username||peer.password||peer.search||peer.hash||!["/","/mcp"].includes(peer.pathname))throw Error();
+     const ticket=()=>{
          const params=new URLSearchParams({id,secret,digest:d.digest,source:location.origin,name:d.name});
          const selected=d.parts[list.selectedIndex];
          if(selected&&edit.value.trim()!==selected.text){
            if(!edit.value.trim()||/[<>]/.test(edit.value)||edit.value.includes("{{")||edit.value.includes("$"+"{")){q("#error").textContent="Use plain wording for your change.";return}
            params.set("passage",selected.id);params.set("text",edit.value.trim());params.set("before",selected.text);
          }
-         location.assign(peer.origin+"/receive#"+params);
+         return params.toString();
+     };
+     q("#install").onclick=event=>{
+       event.preventDefault();
+       const value=ticket();
+       if(!value)return;
+       try{
+         const flow=crypto.randomUUID(),until=Date.now()+3600000;
+         sessionStorage.setItem(key,JSON.stringify({ticket:value,flow,until}));
+         location.assign(q("#install").href+"#"+new URLSearchParams({flow,until,from:location.origin}));
+       }catch{q("#error").textContent="Allow tab storage to continue, then try again."}
+     };
+     q("#continue").onsubmit=event=>{
+       event.preventDefault();
+       try{
+         const peer=new URL(q("#address").value.trim());
+         if(!peerPattern.test(peer.origin)||peer.origin===location.origin||peer.username||peer.password||peer.search||peer.hash||!["/","/mcp"].includes(peer.pathname))throw Error();
+         const value=ticket();
+         if(value)location.assign(peer.origin+"/receive#"+value);
        }catch{q("#error").textContent="Paste your Publisher’s address or its AI connection address."}
      };
     }catch{q("#info").textContent="Check your connection and try again. If this link was already accepted, open your Publisher.";start.disabled=false}
@@ -72,7 +102,11 @@ const script = `(()=>{
  }
  if(location.pathname==="/receive"){
    const key="incoming-site";
-   if(hash)sessionStorage.setItem(key,hash);
+   if(hash){
+     try{sessionStorage.setItem(key,hash)}catch{q("h1").textContent="Allow tab storage and reopen the invitation.";return}
+     // A cross-site GET omits the Strict session cookie. Retry once from here.
+     if(q("#login-password")){location.replace("/receive");return}
+   }
    if(q("#consent")){
      const params=new URLSearchParams(sessionStorage.getItem(key)||"");
      if(!params.get("id"))return;
@@ -89,14 +123,21 @@ const script = `(()=>{
    if(document.hidden)return;
    try{
     const r=await fetch(location.pathname+location.search+"&poll=1",{cache:"no-store"});
-    if(r.ok&&(await r.json()).ready)location.replace(location.pathname+location.search);
+    if(!r.ok)return;
+    const status=await r.json();
+    if(status.ready)location.replace(location.pathname+location.search);
+    else if(status.opened && q("#sending"))q("#sending").textContent="Invitation opened. Waiting for a request.";
    }catch{}
  },5000);
 })();`;
 const show = (title: string, body: string) =>
   screen(title, body, undefined, 200, script);
 export function receiveLogin() {
-  return show("Open your Publisher", ownerLogin("/receive"));
+  return show(
+    "Review a website",
+    "<p>Sign in to review the invitation. You decide whether to accept.</p>" +
+      ownerLogin("/receive"),
+  );
 }
 export async function landing(
   h: Handovers,
@@ -117,12 +158,12 @@ export async function landing(
  <a id="site" target="_blank" rel="noreferrer"></a>
  <details id="trial"><summary>Try a change</summary><label>Choose a passage<select id="words" class="field"></select></label><label>Your wording<textarea maxlength="2000" class="field" id="edit"></textarea></label><p>Your change goes into your private copy.</p><button type="button" id="reset" class="mini">Reset wording</button></details>
  <h2>Keep your own copy</h2>
- <p>Already use Publisher? Paste its address below.</p>
- <details><summary>I need Publisher</summary>
- <p>Cloudflare hosts your copy in your own account. <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noreferrer">Create an account</a> if you need one and verify your email.</p>
- <p><a class="button line" href="https://publisher.jumpermcp.dev/" target="_blank" rel="noreferrer">Install Publisher</a></p>
- <p>Choose a password, then copy the connection address under <strong>Your AI apps</strong> and return here. You can connect your AI later.</p></details>
- <form id="continue"><label>Your Publisher address<input class="field" required type="url" autocomplete="off" id="address" placeholder="https://publisher-…workers.dev/mcp"></label><p role="alert" id="error"></p><button class="button">Continue</button></form></section>`,
+ <p>Cloudflare hosts your copy. <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noreferrer">Create an account</a> if you need one, then verify your email.</p>
+ <p><a class="button" id="install" href="https://publisher.jumpermcp.dev/" rel="noreferrer">Install Publisher</a></p>
+ <p>Finish setup in this tab within an hour. You’ll come straight back to review your copy.</p>
+ <p role="alert" id="error"></p>
+ <details id="existing"><summary>I already use Publisher</summary>
+ <form id="continue"><label>Your Publisher address<input class="field" required type="url" autocomplete="off" id="address" placeholder="https://publisher-…workers.dev/mcp"></label><button class="button">Continue</button></form></details></section>`,
   );
 }
 export async function ownerTransfer(
@@ -154,7 +195,7 @@ export async function ownerTransfer(
     if (!id)
       return show(
         "Receive a website",
-        `<p id="missing">Open the original invitation and enter your Publisher address there.</p>
+        `<p id="missing">Open the original invitation and choose I already use Publisher.</p>
    <div id="consent" hidden><strong id="title"></strong><p>From <span id="from"></span></p><p id="diff" class="change"></p>
    <p>Only accept a site from someone you trust. This makes a private copy in your account. You decide when to publish. The sender can check delivery and see your new public address for seven days.</p>
    ${form("/receive", csrf, hidden("action", "accept") + ["id", "source", "secret", "digest", "passage", "text"].map((k) => '<input type="hidden" data-ticket name="' + k + '">').join("") + '<button class="button">Accept private copy</button>')}</div>${back}`,
@@ -208,7 +249,7 @@ export async function ownerTransfer(
     const o = h.get(id);
     if (url.searchParams.has("poll"))
       return Response.json(
-        { ready: !!o.code },
+        { ready: !!o.code, opened: !!o.opened },
         { headers: { "Cache-Control": "no-store" } },
       );
     const name = e(h.projects.project(o.project).name);
@@ -223,7 +264,9 @@ export async function ownerTransfer(
           ? `<p>They have an independent copy. You decide when to take your original offline.</p>${o.live ? `<p><a rel="noreferrer" target="_blank" href="${e(o.live)}">Open their published site</a></p>` : "<p>Publication is still unconfirmed.</p>"}${action("/give", csrf, id, "status", "Check publication")}`
           : o.code
             ? `<p>Only send the files if the intended recipient gave you this code.</p><div class="pair">${e(o.code)}</div><p>Destination · ${e(o.destination)}</p>${action("/give", csrf, id, "send", "Codes match. Send copy", hidden("code", o.code))}`
-            : '<p id="sending">This page updates when they accept. To create another link, cancel this one first.</p>') +
+            : o.opened
+              ? '<p id="sending">Invitation opened. Waiting for a request.</p>'
+              : '<p id="sending">This page updates when they accept. To create another link, cancel this one first.</p>') +
         action(
           "/give",
           csrf,

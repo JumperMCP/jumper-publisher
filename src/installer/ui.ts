@@ -1,3 +1,4 @@
+import { continuation } from "../continuation";
 import { installerStyle } from "../style";
 import { documentPage, escapeHtml as e, form, tileHead } from "../ui";
 
@@ -28,6 +29,7 @@ function installerPage(
     description:
       "Give what you make with Claude, ChatGPT and other AI clients a public home in your own Cloudflare account. Install Jumper Publisher.",
     style: installerStyle,
+    script: poll ? undefined : continuation("install"),
     scriptFile: poll ? "/design/progress.js" : undefined,
     mark: "/design/publisher-mark.webp",
     masthead: `<p>Installer<br>by Jumper MCP</p><nav class="masthead-end" aria-label="Help"><a href="${docs}">Help and questions</a></nav>`,
@@ -60,7 +62,7 @@ function hero(state: InstallationView): [string, string] {
     const host = `${e(state.worker)}.${e(state.subdomain)}.workers.dev`;
     return [
       "Ready",
-      `<h1 class="big">Installed.<br>Now make it yours.</h1><p class="lead">Your Publisher is ready at its own address. Open it and choose a password, so that only you can get in. ${state.keyConnected ? "Then connect your AI app." : "It then shows you the last two steps: add a key from Cloudflare and connect your AI app."}</p><div class="hero-action"><a class="button main" href="https://${host}/setup?token=${e(state.setup)}">Open my Publisher ${arrow}</a><p class="small muted">Open it within the hour. Save this address as a bookmark:<br><strong>${host}</strong></p></div>`,
+      `<h1 class="big">Installed.<br>Now make it yours.</h1><p class="lead">Your Publisher is ready at its own address. Open it and choose a password, so that only you can get in. ${state.keyConnected ? "Then connect your AI app." : "It then shows you the last two steps: add a key from Cloudflare and connect your AI app."}</p><div class="hero-action"><a class="button main" id="open-publisher" href="https://${host}/setup?token=${e(state.setup)}">Open my Publisher ${arrow}</a><p class="small muted">Open it within the hour. Save this address as a bookmark:<br><strong>${host}</strong></p></div>`,
     ];
   }
   const at = jobs.findIndex(([step]) => step === state.step);

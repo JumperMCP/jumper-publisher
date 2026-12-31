@@ -191,13 +191,17 @@ Your designer made a site. You want to keep working on it with your own AI.
 
 1. The sender asks their AI “Help me hand over the party site” or chooses **Manage → Hand over**. They check the file list and send the invitation through your usual conversation. Keep this link private. It lets the holder see editable text from the start page.
 2. Open the invitation. Visit the site or choose **Try a change** to rewrite one heading or paragraph before signing up. Keep the tab open while you set up your copy.
-3. Paste your own Publisher address or its connection address. If you’re starting from scratch, **I need Publisher** opens the steps to create a Cloudflare account, verify your email and install Publisher. Return to the invitation with the address under **Your AI apps**. You can connect an AI later.
+3. Choose **Install Publisher**, authorize Cloudflare and choose a password in this tab. Create and verify a free Cloudflare account first if you need one. Finish within an hour to return automatically with your wording intact. Connect your AI whenever you like. If you already have Publisher or switched tabs, reopen the invitation and choose **I already use Publisher**. Enter your Publisher address or its AI connection address.
 4. In your own Publisher, check the sender and wording. Choose **Accept private copy**. Send the short code back through your usual conversation. The sender checks it against their screen and chooses **Send copy**.
 5. Your site arrives privately with your change. Try “Open my copy of the party site. Change the RSVP date to Friday and show me first.” A fresh chat can find the project. You can also use **Manage → Publish copy** once your publishing key is connected.
 
 The sender controls the original. **Check publication** shows the new address once the receiving Publisher confirms it is reachable. The sender can then take the old site offline. Custom domains and external services need separate arrangements.
 
 ### Handover pilot
+
+Automatic return requires the updated installer and Publisher on both sides. The same tab holds the invitation and draft under the sending Publisher’s origin. The installer page carries only that origin, a random return identifier and an expiry in the browser. The installer server needs no handover records. After password setup, the tab returns to the sender’s Publisher and forwards the saved invitation to the new Publisher for review. The sender’s page can see the new Publisher address at that point. The recipient still chooses whether to request a copy. The sender still verifies the code.
+
+**Sharing activity.** The control panel shows when someone selects **Open invitation** with a valid link. This records a single flag. It identifies neither a person nor visits to the published site. The sign-in page can resume an incoming invitation or show one general status from this tab’s last control panel view for up to an hour. Signing out clears the summary. Sign in for current details.
 
 Both installations need this version and a standard Publisher workers.dev address. Invitations last seven days and cover one live static snapshot up to 8 MiB. Changing the source before delivery, going offline or recovering the sending account closes the invitation. The recipient can decline before delivery. Each side can retry an interrupted exchange. The recipient controls the delivered copy independently.
 

@@ -17,7 +17,7 @@ export function ownerLogin(returnTo = "/", error = "") {
     /^\/invitations\?id=[a-f0-9-]+$/.test(returnTo)
       ? returnTo
       : "/";
-  return `<p class="lead">Use the password you chose when you set up this Publisher.</p>${error ? `<p class="warning" role="alert">${e(error)}</p>` : ""}<form method="post" action="/login" class="stack">${hidden("return_to", destination)}<label for="login-password">Owner password</label><input id="login-password" class="field" type="password" name="password" autocomplete="current-password" required autofocus><p><button class="button">${destination === "/" ? "Sign in" : "Continue"}</button></p></form>`;
+  return `<p id="last-activity" class="muted" hidden></p><p class="lead">Use the password you chose when you set up this Publisher.</p>${error ? `<p class="warning" role="alert">${e(error)}</p>` : ""}<form method="post" action="/login" class="stack">${hidden("return_to", destination)}<label for="login-password">Owner password</label><input id="login-password" class="field" type="password" name="password" autocomplete="current-password" required autofocus><p><button class="button">${destination === "/" ? "Sign in" : "Continue"}</button></p></form>`;
 }
 
 // Opens Cloudflare's own token form with the one permission Publisher needs already chosen.
