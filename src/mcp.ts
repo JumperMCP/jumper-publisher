@@ -102,6 +102,7 @@ export async function importFiles(
 const DESTRUCTIVE_TOOLS = new Set([
   "publish_project",
   "restore_revision",
+  "set_expiration",
   "unpublish_project",
 ]);
 export async function handleMcp(request: Request, services: ToolServices) {
@@ -377,6 +378,20 @@ export async function handleMcp(request: Request, services: ToolServices) {
     true,
     false,
     (a) => services.exportLink(a.project, a.revision),
+  );
+  tool(
+    "set_expiration",
+    "Schedule or cancel automatic takedown",
+    "After publication, schedule a live site's workers.dev address to go offline, keeping files and history. Use only on explicit request. Read get_project first. Pass current expires_at as expected (null if absent). Supply a future ISO timestamp with UTC offset, or null to keep online. Confirm the intended local time when unclear. Edits preserve this deadline.",
+    {
+      project: z.string(),
+      base_revision: z.string(),
+      expected: z.string().nullable(),
+      at: z.string().nullable(),
+    },
+    false,
+    true,
+    (a) => projects.setExpiration(a.project, a.base_revision, a.expected, a.at),
   );
   tool(
     "unpublish_project",

@@ -77,6 +77,16 @@ Prompt away to create new websites. Reference your Publisher plugin to have the 
 
 Your Publisher cockpit lists every site. From there you can undo the last change, take a site offline and put it back online, export, delete, and update the Publisher itself. If the agent tries to rewrite far more or far less than you asked for (the classic "rest of the code unchanged"), Publisher flags it instead of publishing. Multiple chats editing the same site can't silently overwrite each other (use case: project open in phone session as well as desktop session).
 
+### Take a site offline automatically
+
+Ask your AI, *“Take the party invitation offline on January 3 at 8 pm New York time.”* Or open **Manage → Schedule a time to go offline** in your Cockpit. Check the displayed time. You can change it or select **Keep online** before takedown begins.
+
+Sites stay online by default. Edits and undo keep the deadline. Publisher uses its existing background alarm to turn off the managed workers.dev address, even after the chat closes. It keeps your files and history. **Put back online** gives the site a fresh start without the previous deadline.
+
+Allow time for Cloudflare to apply the change. Publisher retries failures and shows overdue takedowns in the Cockpit. Check any custom domains or routes you configured separately. Use access controls for sensitive material.
+
+For agents, call `get_project` after publication and then `set_expiration` with the project ID, current head as `base_revision`, current `expires_at` as `expected` (null if absent), and a future ISO timestamp including a UTC offset as `at`. Set `at` to null to cancel. Reread after a conflict.
+
 --- 
 
 ## Installation details, per agent

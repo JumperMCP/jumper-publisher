@@ -191,6 +191,7 @@ export class Publisher extends DurableObject<Env> {
   }
   async alarm() {
     return this.exclusive(async () => {
+      this.projects.nextExpiration(true);
       if (this.updates.pending()) {
         await this.ctx.storage.setAlarm(Date.now() + 30000);
         await this.updates.step();
@@ -209,13 +210,15 @@ export class Publisher extends DurableObject<Env> {
     });
   }
   private async schedule() {
-    const next =
+    const next = Math.min(
+      this.projects.nextExpiration(),
       Date.now() +
-      (this.updates.pending()
-        ? 30000
-        : this.publications.pending().length
-          ? this.publications.nextDelay()
-          : 3600000);
+        (this.updates.pending()
+          ? 30000
+          : this.publications.pending().length
+            ? this.publications.nextDelay()
+            : 3600000),
+    );
     // Tool calls (including status polls) must not postpone work already due.
     const existing = await this.ctx.storage.getAlarm();
     if (existing === null || next < existing)
@@ -621,6 +624,19 @@ export class Publisher extends DurableObject<Env> {
       }
       if (path === "/credentials") {
         await this.saveKey(body.get("token") ?? "");
+        return this.redirect("/");
+      }
+      if (path === "/expiration") {
+        const local = body.get("local");
+        const at = local ? local + "Z" : body.get("at");
+        requireThat(at !== null, "invalid_deadline", "Choose an end time.");
+        this.projects.setExpiration(
+          body.get("project") ?? "",
+          body.get("base") ?? "",
+          body.get("expected") || null,
+          at === "cancel" ? null : at,
+        );
+        await this.schedule();
         return this.redirect("/");
       }
       if (path === "/undo") {
