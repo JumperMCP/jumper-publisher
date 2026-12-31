@@ -355,7 +355,8 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
     assert.equal(init.result.serverInfo.title, "Jumper Publisher");
     assert.equal(init.result.serverInfo.icons[0].src, origin + "/icon.png");
     const tools = await mcp("tools/list");
-    assert.equal(tools.result.tools.length, 13);
+    assert.equal(tools.result.tools.length, 14);
+    assert.ok(tools.result.tools.some((t: any) => t.name === "set_expiration"));
     assert.equal(
       tools.result.tools.find((t: any) => t.name === "read_feedback")
         .annotations.readOnlyHint,
