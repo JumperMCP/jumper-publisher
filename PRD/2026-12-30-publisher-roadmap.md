@@ -51,6 +51,11 @@ Take the homepage’s invitation to skip the reading seriously. A person should 
 
 A birthday page may belong to one person while someone else knows when swimming practice ends. That person should be able to help on the strength of what they know. As with Awesome List Builder, the useful contribution is their judgment. Publisher handles the mechanics. A question worth testing with helpers is **“Could you check the time?”** The invitation itself can do the explaining.
 
+**Words to keep for the helper**
+
+- “All you need to know is what you already know.”
+- “Bring your expertise. Learn nothing” — the provocative version. Try it alongside a concrete example of someone giving a useful answer in seconds.
+
 [Pi Roam’s live feedback demo](https://www.youtube.com/watch?v=4f5IDVTUNkg&t=185s) shows why it helps to keep the answer beside the work. In Publisher, a page and its current version give people enough shared context to work at different times and with different AI apps.
 
 **1 · Could you check this?** Ship together with 2.
