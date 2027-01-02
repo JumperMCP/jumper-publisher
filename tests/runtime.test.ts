@@ -355,7 +355,7 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
     assert.equal(init.result.serverInfo.title, "Jumper Publisher");
     assert.equal(init.result.serverInfo.icons[0].src, origin + "/icon.png");
     const tools = await mcp("tools/list");
-    assert.equal(tools.result.tools.length, 14);
+    assert.equal(tools.result.tools.length, 15);
     assert.ok(tools.result.tools.some((t: any) => t.name === "set_expiration"));
     assert.equal(
       tools.result.tools.find((t: any) => t.name === "read_feedback")
@@ -403,6 +403,7 @@ test("real Worker + SQLite DO: setup, owner UI, sibling isolation, protected MCP
         "publish_project",
         "restore_revision",
         "set_expiration",
+        "set_readers",
         "unpublish_project",
       ],
     );
@@ -1129,6 +1130,162 @@ test("OAuth MCP deadline takes the site offline via the alarm without further ca
     assert.equal(after.live, null);
     assert.equal(after.head, base_revision);
     assert.equal(after.expires_at, undefined);
+  } finally {
+    await mf.dispose();
+  }
+});
+
+test("private sharing: setup page, saved list, AI limits and a stranger's view", async () => {
+  let permitted = false,
+    zeroTrust = false,
+    versionTag = "",
+    remote: any,
+    deployed = false,
+    app: any;
+  const mf = await start({}, async (req) => {
+    const u = new URL(req.url),
+      path = u.pathname;
+    const ok = (result: any) => Response.json({ success: true, result });
+    const refuse = (code: number) =>
+      Response.json({ success: false, errors: [{ code }] }, { status: 403 });
+    if (u.hostname !== "api.cloudflare.com")
+      return app
+        ? new Response(null, {
+            status: 302,
+            headers: { Location: "https://team.cloudflareaccess.com/login" },
+          })
+        : new Response("hello");
+    if (path.includes("/access/")) {
+      if (!permitted) return refuse(10000);
+      if (!zeroTrust) return refuse(9999);
+      if (path.endsWith("/organizations"))
+        return ok({ auth_domain: "team.cloudflareaccess.com" });
+      if (path.endsWith("/identity_providers"))
+        return ok([{ id: "code", type: "onetimepin" }]);
+      if (path.endsWith("/revoke_tokens")) return ok({});
+      if (req.method === "POST" || req.method === "PUT")
+        app = { id: "app", ...((await req.json()) as object) };
+      if (req.method === "DELETE") app = undefined;
+      return ok(path.endsWith("/apps") && req.method === "GET" ? [] : app);
+    }
+    if (path.endsWith("/workers/subdomain")) return ok({ subdomain: "test" });
+    if (path.endsWith("/workers/workers")) {
+      if (req.method === "GET") return ok([]);
+      remote = { id: "demo", ...((await req.json()) as object) };
+      return ok(remote);
+    }
+    if (path.endsWith("/workers/workers/demo")) return ok(remote);
+    if (path.endsWith("/assets-upload-session"))
+      return ok({ jwt: "completion", buckets: [] });
+    if (path.endsWith("/deployments"))
+      return ok({
+        deployments: deployed
+          ? [{ id: "depl", versions: [{ version_id: "ver", percentage: 100 }] }]
+          : [],
+      });
+    if (path.endsWith("/versions/ver"))
+      return ok({ annotations: { "workers/message": versionTag } });
+    if (path.endsWith("/subdomain")) return ok({});
+    if (req.method === "PUT") {
+      deployed = true;
+      return ok({});
+    }
+    throw Error(path);
+  });
+  try {
+    const { call, form, cookie, csrf, tool } = await signedInTools(mf);
+    const token = "fixture-for-the-local-test";
+    await call("/credentials", form(cookie, { csrf, token }));
+    const { body: pub } = await tool("publish_project", {
+      changes: {
+        name: "family",
+        base_revision: null,
+        files: { "index.html": "hello" },
+      },
+      request_key: "private-test",
+      base_revision: null,
+    });
+    versionTag = pub.id;
+    const until = async (id: string) => {
+      for (let i = 0; i < 60; i++) {
+        const { body } = await tool("get_operation", { operation: id });
+        if (body.state === "failed" || body.reachable) return body;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      throw Error("Operation did not finish");
+    };
+    assert.equal((await until(pub.id)).who_can_open, "everyone");
+
+    const fields = {
+      csrf,
+      project: pub.project,
+      base: pub.revision,
+      expected: "",
+      readers: "Robin@example.org\nsam@example.org",
+    };
+    const post = (extra: Record<string, string> = {}) =>
+      call("/sharing", form(cookie, { ...fields, ...extra }));
+    let r = await post();
+    assert.equal(r.status, 409);
+    let html = await r.text();
+    assert.match(html, /name="token"/);
+    assert.match(html, /robin@example\.org\nsam@example\.org/);
+    assert.match(html, /access_acct/);
+    const refused = await tool("set_readers", {
+      project: pub.project,
+      base_revision: pub.revision,
+      expected: null,
+      readers: ["robin@example.org"],
+    });
+    assert.equal(refused.body.code, "access_permission");
+
+    permitted = true;
+    r = await post({ token, again: "1" });
+    assert.equal(r.status, 409);
+    html = await r.text();
+    assert.doesNotMatch(html, /name="token"/);
+    assert.match(html, /not turned on yet/);
+
+    zeroTrust = true;
+    r = await post({ again: "1" });
+    assert.equal(r.status, 303);
+    for (let i = 0; i < 40 && !app; i++)
+      await new Promise((r) => setTimeout(r, 250));
+    const home = async () =>
+      (await call("/", { headers: { Cookie: cookie } })).text();
+    for (let i = 0; i < 40 && !/is private now/.test(await home()); i++)
+      await new Promise((r) => setTimeout(r, 250));
+    assert.match(await home(), /Only 2 people can open it/);
+
+    const listed = (await tool("list_projects", {})).body;
+    assert.doesNotMatch(JSON.stringify(listed), /example\.org/);
+    assert.equal(listed.projects[0].who_can_open, "only the 2 on its list");
+    const project = (await tool("get_project", { project: pub.project })).body;
+    assert.deepEqual(project.readers, ["robin@example.org", "sam@example.org"]);
+    assert.equal(project.handover_url, undefined);
+
+    await assert.rejects(
+      tool("set_readers", {
+        project: pub.project,
+        base_revision: pub.revision,
+        expected: project.readers,
+        readers: [],
+      }),
+    );
+    const fewer = await tool("set_readers", {
+      project: pub.project,
+      base_revision: pub.revision,
+      expected: project.readers,
+      readers: ["sam@example.org"],
+    });
+    await until(fewer.body.operation);
+    assert.equal(app.policies[0].include.length, 1);
+
+    r = await post({ expected: "sam@example.org", audience: "public" });
+    assert.equal(r.status, 303);
+    for (let i = 0; i < 40 && app; i++)
+      await new Promise((r) => setTimeout(r, 250));
+    assert.equal(app, undefined);
   } finally {
     await mf.dispose();
   }

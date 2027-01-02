@@ -14,6 +14,7 @@ import {
   ownerLogin,
   ownerSetup,
   setupHelp,
+  sharingSetup,
 } from "../../src/owner-ui";
 import type { Operation } from "../../src/types";
 import { form, page } from "../../src/ui";
@@ -49,6 +50,9 @@ function everyday(count: number): Input {
         url: `https://site-${i}.example.workers.dev`,
         head: "revision",
         live: i === 2 ? null : "revision",
+        ...(i === 3
+          ? { readers: ["robin@example.org", "sam@example.org"] }
+          : {}),
         history: ["first", "revision"],
         created: now,
         owned: true,
@@ -137,6 +141,19 @@ const cockpit = (input: Input) =>
   });
 const failure =
   "Cloudflare could not complete the storage step (HTTP 403; error 10000). Check required permissions, account verification, account limits and workers.dev activation, then resume.";
+const sharingPage = (key: boolean, error?: string) => {
+  const { main, aside } = sharingSetup({
+    account: "test-account",
+    csrf: "test-csrf",
+    key,
+    project: "project-1",
+    base: "revision",
+    expected: "",
+    readers: "robin@example.org\nsam@example.org",
+    error,
+  });
+  return page("Two things to set up first.", main, { aside });
+};
 let working = true;
 const screens: Record<string, () => Response> = {
   "/": () => cockpit(everyday(8)),
@@ -163,6 +180,13 @@ const screens: Record<string, () => Response> = {
       "Let ChatGPT in?",
       consentPage("ChatGPT", "http://localhost:53682/callback", "h", "c"),
       { aside: consentHelp },
+    ),
+  "/sharing-setup": () =>
+    sharingPage(true, "Cloudflare did not accept this key. Copy it again."),
+  "/sharing-zero-trust": () =>
+    sharingPage(
+      false,
+      "Cloudflare says Zero Trust is not turned on yet. If you just did it, wait a minute and try again.",
     ),
   "/login": () => page("Welcome back.", ownerLogin("/", "Incorrect password.")),
   "/install": () => installationPage({ ...install, step: "authorize" }),
@@ -384,6 +408,61 @@ test("dialogs open without a script and carry the owner's forms", async () => {
     assert.equal(await update(), 1);
     await tab.getByRole("button", { name: "What’s new?" }).click();
     assert.ok(await tab.getByText("Release notes remain readable").isVisible());
+  });
+});
+
+test("the owner chooses who can open a website, and sets it up once", async () => {
+  await open(async (tab, origin, posts) => {
+    await tab.setViewportSize({ width: 1280, height: 640 });
+    await tab.goto(origin);
+    const publicSite = tab.locator("#site-project-1");
+    await tab.getByRole("button", { name: /^Manage Dog tattoo/ }).click();
+    await publicSite.getByText("Who can open this? Everyone").click();
+    assert.equal(await publicSite.getByText("Let everyone open it").count(), 0);
+    await tab.screenshot({ path: join(reviewDirectory, "share-public.png") });
+    await publicSite
+      .getByLabel("Email addresses, one per line")
+      .fill("robin@example.org\nsam@example.org");
+    await publicSite.getByRole("button", { name: "Make it private" }).click();
+    await tab.waitForURL(origin + "/sharing");
+
+    await tab.goto(origin);
+    assert.ok(await tab.getByText("Only 2 people can open it").isVisible());
+    const site = tab.locator("#site-project-3");
+    await tab.getByRole("button", { name: "Manage Website 4" }).click();
+    assert.equal(await site.getByText("Hand over a website").count(), 0);
+    assert.ok(
+      await site.evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+    );
+    await site.getByText("Who can open this? Only 2 people").click();
+    await tab.screenshot({ path: join(reviewDirectory, "share-private.png") });
+    await site.getByText("Let everyone open it…").click();
+    await site.getByRole("button", { name: "Let everyone open it" }).click();
+    await tab.waitForURL(origin + "/sharing");
+
+    await tab.goto(origin + "/sharing-setup");
+    const keyForm = new URL(
+      (await tab
+        .getByRole("link", { name: "Open the form at Cloudflare" })
+        .getAttribute("href"))!,
+    );
+    assert.deepEqual(
+      JSON.parse(keyForm.searchParams.get("permissionGroupKeys")!).map(
+        (p: { key: string }) => p.key,
+      ),
+      ["workers_scripts", "access", "access_acct"],
+    );
+    await tab.getByLabel("New publishing key").fill("new-key");
+    await tab
+      .getByRole("button", { name: "Save key and make it private" })
+      .click();
+    await tab.waitForURL(origin + "/sharing");
+    const lines = (p: URLSearchParams) => p.get("readers")?.split(/\r?\n/);
+    assert.deepEqual(lines(posts[0]), ["robin@example.org", "sam@example.org"]);
+    assert.equal(posts[1].get("audience"), "public");
+    assert.equal(posts[1].get("expected"), "robin@example.org,sam@example.org");
+    assert.deepEqual(lines(posts[2]), ["robin@example.org", "sam@example.org"]);
+    assert.equal(posts[2].get("token"), "new-key");
   });
 });
 

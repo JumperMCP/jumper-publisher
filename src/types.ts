@@ -80,6 +80,8 @@ export interface Project {
   /** One-shot, project-wide UTC deadline. Absent means keep online. */
   expires_at?: string;
   expiration_retry?: { at: number; operation: string };
+  /** Email addresses of the only people who can open it, sorted. Absent means public. */
+  readers?: string[];
 }
 export interface Operation {
   id: string;
@@ -88,7 +90,7 @@ export interface Operation {
   name?: string;
   revision: string;
   base: string | null;
-  kind: "publish" | "unpublish" | "republish" | "delete";
+  kind: "publish" | "unpublish" | "republish" | "delete" | "share";
   state: "staged" | "uploading" | "activating" | "published" | "failed";
   attempts: number;
   created: number;
@@ -96,6 +98,12 @@ export interface Operation {
   deployment?: string;
   error?: { code: string; message: string };
   reachable?: boolean;
+  /** What a share operation changes: who can open the website, or only the list of people. */
+  audience?: "private" | "public" | "people";
+  /** Private website: signed-out visitors must be turned away before this settles. */
+  guard?: boolean;
+  /** Publisher took the website offline until the sign-in works. */
+  paused?: boolean;
 }
 export interface Patch {
   path: string;

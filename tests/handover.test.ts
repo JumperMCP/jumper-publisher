@@ -190,6 +190,15 @@ test("a recipient can decline, the sender can cancel and changes close an uncomp
     assert.equal(other.list().projects.length, 0);
   }
 });
+test("a private website is never handed over, also when it became private after the offer", async () => {
+  const { a, o, projects, p, accept } = await pair();
+  const { code } = await accept();
+  projects.store.put("project:" + p.id, {
+    ...projects.project(p.id),
+    readers: ["a@example.org"],
+  });
+  await assert.rejects(a.deliver(o.id, code), /Only people on a list/);
+});
 test("only a different installation on the supported host can pair", async () => {
   const { o, b, secret } = await pair();
   for (const target of [

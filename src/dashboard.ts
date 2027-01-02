@@ -3,6 +3,7 @@ import type { Projects, Version } from "./projects";
 import type { Operation, Project } from "./types";
 import type { KeyStatus } from "./security";
 import type { Update } from "./updates";
+import { checking } from "./audience";
 import { LIMITS, MiB } from "./types";
 import { loopbackCallback } from "./oauth-policy";
 import { keyDialog, passwordDialog } from "./owner-ui";
@@ -32,11 +33,16 @@ const row = (title: string, note: string, action: string) =>
   `<li class="row"><div><strong>${title}</strong><small>${note}</small></div>${action}</li>`;
 
 const settled = (op: Operation) =>
-  op.state === "failed" ||
-  (op.state === "published" && !(op.reachable === false && op.attempts < 5));
+  op.state === "failed" || (op.state === "published" && !checking(op));
 
 function happened(op: Operation) {
   const [doing, done] = {
+    share:
+      op.audience === "public"
+        ? ["is opening to everyone", "is open to everyone"]
+        : op.audience === "private"
+          ? ["is becoming private", "is private now"]
+          : ["is getting its new list of people", "has a new list of people"],
     publish:
       op.base === null
         ? ["is going online", "went online"]
@@ -102,13 +108,31 @@ function expiration(p: Listed, csrf: string) {
   return `<details><summary>${deadline(p) || "Schedule a time to go offline"}</summary><p class="small">Publisher turns off the workers.dev address and keeps your files. Edits keep this schedule.</p>${picker}${cancel}</details>`;
 }
 
+const people = (n: number) => (n === 1 ? "1 person" : n + " people");
+function sharing(p: Listed, csrf: string) {
+  const target =
+    hidden("project", p.id) +
+    hidden("base", p.head) +
+    hidden("expected", p.readers?.join(",") ?? "");
+  const list = form(
+    "/sharing",
+    csrf,
+    target +
+      `<div class="stack"><label for="readers-${e(p.id)}">Email addresses, one per line</label><textarea class="field" id="readers-${e(p.id)}" name="readers" rows="3" required autocomplete="off" spellcheck="false" placeholder="robin@example.org">${e(p.readers?.join("\n") ?? "")}</textarea><p><button class="button">${p.readers ? "Save the list" : "Make it private"}</button></p></div>`,
+  );
+  const open = p.readers
+    ? `<details class="danger"><summary>Let everyone open it…</summary><p>Anyone with the address can then see “${e(p.name)}”, without a code.</p>${form("/sharing", csrf, target + hidden("audience", "public") + '<button class="button">Let everyone open it</button>')}</details>`
+    : "";
+  return `<details><summary>Who can open this? ${p.readers ? `Only ${people(p.readers.length)}` : "Everyone"}</summary><p class="small">${p.readers ? "These people enter" : "Name the people who may see this website. They enter"} their email address and Cloudflare sends them a code. Everyone else stays out. ${p.readers ? "When you remove someone, everybody has to sign in again." : "Add yourself too."}</p>${list}${open}</details>`;
+}
+
 function siteDialog(
   p: Listed,
   versions: Version[],
   csrf: string,
   working: Operation | undefined,
   sites: number,
-  sharing: boolean,
+  inviting: boolean,
 ) {
   const host = new URL(p.url).hostname;
   const send = (action: string, label: string, about: string) =>
@@ -120,14 +144,14 @@ function siteDialog(
         `<button class="mini" aria-label="${e(about + " " + p.name)}">${label}</button>`,
     );
   const actions = [
-    p.live
+    p.live && !p.readers
       ? row(
           "Hand over a website",
           "Give someone an independent copy. Your site stays online.",
           `<a class="mini" href="/give?project=${e(p.id)}">Hand over</a>`,
         )
       : "",
-    p.live && sharing
+    p.live && inviting
       ? row(
           "Invite someone to help",
           "Ask for a second opinion or a correction.",
@@ -137,7 +161,9 @@ function siteDialog(
     p.live
       ? row(
           "Copy the address",
-          "To send it to friends or put it on a poster.",
+          p.readers
+            ? "To send it to the people on your list."
+            : "To send it to friends or put it on a poster.",
           copy(p.url, "Copy the address of " + p.name),
         )
       : "",
@@ -164,13 +190,19 @@ function siteDialog(
       : p.received && !p.history.length
         ? row(
             "Publish your private copy",
-            "Make this website public at " + e(host) + ".",
+            (p.readers
+              ? "Put it online for the people on your list at "
+              : "Make this website public at ") +
+              e(host) +
+              ".",
             send("/publish-copy", "Publish copy", "Publish copy of"),
           )
         : p.head
           ? row(
               "Put back online",
-              "Everyone with the address can see it again.",
+              p.readers
+                ? "The people on your list can open it again."
+                : "Everyone with the address can see it again.",
               send("/republish", "Put back online", "Put back online"),
             )
           : "",
@@ -181,7 +213,7 @@ function siteDialog(
     `<p>${p.live ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer">${e(host)}</a>` : `${e(host)} <span class="muted">${p.received && !p.history.length ? "· Private copy" : "is offline"}</span>`}</p>${
       working && working.state !== "published"
         ? `<p class="warning" role="status">${e(p.name)} ${happened(working)}. You can change it again in a moment.</p>`
-        : `${versionList(versions)}<ul class="lines">${actions}</ul>${p.live ? expiration(p, csrf) : ""}<details class="danger"><summary>Delete for good…</summary><p>Removes “${e(p.name)}” and all its versions. This cannot be undone.${sites > 1 ? " Your other websites stay." : ""}</p>${form("/delete", csrf, hidden("project", p.id) + hidden("base", p.head) + `<div class="stack"><label for="sure-${e(p.id)}">Type delete to confirm</label><div class="inline"><input id="sure-${e(p.id)}" class="field" name="confirmation" required autocomplete="off" autocapitalize="off" pattern="\\s*[Dd][Ee][Ll][Ee][Tt][Ee]\\s*" title="Type the word delete"><button class="button">Delete for good</button></div></div>`)}</details>`
+        : `${versionList(versions)}<ul class="lines">${actions}</ul>${sharing(p, csrf)}${p.live ? expiration(p, csrf) : ""}<details class="danger"><summary>Delete for good…</summary><p>Removes “${e(p.name)}” and all its versions. This cannot be undone.${sites > 1 ? " Your other websites stay." : ""}</p>${form("/delete", csrf, hidden("project", p.id) + hidden("base", p.head) + `<div class="stack"><label for="sure-${e(p.id)}">Type delete to confirm</label><div class="inline"><input id="sure-${e(p.id)}" class="field" name="confirmation" required autocomplete="off" autocapitalize="off" pattern="\\s*[Dd][Ee][Ll][Ee][Tt][Ee]\\s*" title="Type the word delete"><button class="button">Delete for good</button></div></div>`)}</details>`
     }`,
   );
 }
@@ -237,7 +269,7 @@ export function dashboard(input: {
               ? "Private copy"
               : "Offline, only you can see it"
             : "Not online yet";
-      return `<li><span aria-hidden="true" class="dot ${op ? "now" : p.live ? "" : "off"}"></span><div>${p.live ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer" title="${e(p.name)} (${e(new URL(p.url).hostname)})">${e(p.name)}</a>` : `<strong>${e(p.name)}</strong>`}${note ? `<small>${e(note)}</small>` : p.live && p.expires_at ? `<small>${deadline(p)}</small>` : ""}</div>${opens("site-" + p.id, "Manage", "Manage " + p.name)}</li>`;
+      return `<li><span aria-hidden="true" class="dot ${op ? "now" : p.live ? "" : "off"}"></span><div>${p.live ? `<a href="${e(p.url)}" target="_blank" rel="noreferrer" title="${e(p.name)} (${e(new URL(p.url).hostname)})">${e(p.name)}</a>` : `<strong>${e(p.name)}</strong>`}${note ? `<small>${e(note)}</small>` : p.live && (p.readers || p.expires_at) ? `<small>${[p.readers ? `Only ${people(p.readers.length)} can open it` : "", deadline(p)].filter(Boolean).join(" · ")}</small>` : ""}</div>${opens("site-" + p.id, "Manage", "Manage " + p.name)}</li>`;
     })
     .join("");
   const states = [
@@ -434,7 +466,11 @@ export function dashboard(input: {
     dialog(
       "key",
       keyAction + " your publishing key",
-      keyDialog(input.account, csrf),
+      keyDialog(
+        input.account,
+        csrf,
+        sites.some((p) => p.readers),
+      ),
     ),
     dialog("password", "Change your password", passwordDialog(csrf)),
     dialog(
