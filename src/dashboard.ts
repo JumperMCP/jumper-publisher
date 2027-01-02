@@ -1,6 +1,7 @@
 import type { Invitation } from "./invitations";
 import type { Projects, Version } from "./projects";
 import type { Operation, Project } from "./types";
+import type { KeyStatus } from "./security";
 import type { Update } from "./updates";
 import { LIMITS, MiB } from "./types";
 import { loopbackCallback } from "./oauth-policy";
@@ -205,7 +206,7 @@ export function dashboard(input: {
   invitations?: Invitation[];
   handovers?: { path: string; label: string; activity?: string }[];
   helpEnabled?: boolean;
-  connected: boolean;
+  key: KeyStatus;
   update?: Update;
   receipt: unknown;
   clients: Client[];
@@ -213,7 +214,7 @@ export function dashboard(input: {
   localSignInForced: boolean;
   refused?: { at: number; name: string; callbacks: string[]; method: string };
 }) {
-  const { csrf, operations, connected, update, clients, refused } = input;
+  const { csrf, operations, key, update, clients, refused } = input;
   const sites = input.projects.projects;
   // Newest first: only the latest activity of a website says what is happening to it now.
   const latest = new Map<string, Operation>();
@@ -318,7 +319,8 @@ export function dashboard(input: {
               `<button class="mini">${input.helpEnabled ? "Turn off" : "Turn on"}</button>`,
           ),
         );
-  const settings = `<section class="tile span-5" id="settings" aria-label="Settings">${tileHead("Settings", "04")}<ul class="lines">${sharing}${row(`Publishing key: ${connected ? "connected" : "missing"}`, "Lets Publisher put websites online.", opens("key", connected ? "Replace" : "Add", (connected ? "Replace" : "Add") + " publishing key"))}${row("Password", "Opens this page and connects AI apps.", opens("password", "Change", "Change password"))}${row(`AI apps on this computer: ${input.localSignIn ? "allowed" : "off"}`, input.localSignIn ? "Approve only sign-ins you just started yourself." : "Only needed for Claude Code, Codex and Cursor.", localToggle)}${row("About this Publisher", `Version ${e(input.version)}, updates and details for support.`, opens("about", "Show", "Show details about this Publisher"))}</ul></section>`;
+  const keyAction = key === "missing" ? "Add" : "Replace";
+  const settings = `<section class="tile span-5" id="settings" aria-label="Settings">${tileHead("Settings", "04")}<ul class="lines">${sharing}${row(`Publishing key: ${key === "refused" ? "refused by Cloudflare" : key}`, "Lets Publisher put websites online.", opens("key", keyAction, keyAction + " publishing key"))}${row("Password", "Opens this page and connects AI apps.", opens("password", "Change", "Change password"))}${row(`AI apps on this computer: ${input.localSignIn ? "allowed" : "off"}`, input.localSignIn ? "Approve only sign-ins you just started yourself." : "Only needed for Claude Code, Codex and Cursor.", localToggle)}${row("About this Publisher", `Version ${e(input.version)}, updates and details for support.`, opens("about", "Show", "Show details about this Publisher"))}</ul></section>`;
 
   const newer =
     update?.state === "review" &&
@@ -336,63 +338,86 @@ export function dashboard(input: {
           `<pre>${e(update.release.manifest.notes)}</pre>`,
         )
       : "";
-  const notice = !connected
-    ? {
-        now: true,
-        top: "One thing to do",
-        big: "Add your key",
-        text: "Publisher needs a key from Cloudflare before it can put websites online. We show you every step.",
-        action: opens("key", "Show me how", "", "button line"),
-      }
-    : updating
+  const apply = newer
+    ? form(
+        "/updates/apply",
+        csrf,
+        hidden("update", update!.id) +
+          '<button class="button line">Update Publisher</button>',
+      )
+    : "";
+  const whatsNew =
+    '<button type="button" class="mini" popovertarget="notes">What’s new?</button>';
+  const addKey = opens("key", "Show me how", "", "button line");
+  const notice =
+    key === "refused"
       ? {
-          now: false,
-          top: "Updating",
-          big: update!.release.manifest.version,
-          text: `The new version is being installed. Your websites stay online.${update!.error ? " Last try: " + update!.error.message : ""}`,
-          action: "",
+          now: true,
+          top: "One thing to do",
+          big: "Key refused",
+          text: "If websites still go online, this message clears by itself. If not, replace the key.",
+          // The refusal may be over, and an update may be what fixes it.
+          action: newer
+            ? `${apply}<div class="inline">${opens("key", "Replace the key")}${whatsNew}</div>`
+            : addKey,
         }
-      : newer
+      : key === "missing"
         ? {
             now: true,
-            top: "Update ready",
-            big: update!.release.manifest.version,
-            text: "A new version of Publisher. Your websites stay online while it installs.",
-            action: `${form("/updates/apply", csrf, hidden("update", update!.id) + '<button class="button line">Update Publisher</button>')}<button type="button" class="mini" popovertarget="notes">What’s new?</button>`,
+            top: "One thing to do",
+            big: "Add your key",
+            text: "Publisher needs a key from Cloudflare before it can put websites online. We show you every step.",
+            action: addKey,
           }
-        : !clients.length
+        : updating
           ? {
-              now: true,
-              top: "One thing to do",
-              big: "Connect an app",
-              text: "Your key works. Now tell Claude, ChatGPT or another AI app where your Publisher is.",
-              action: opens("connect", "Show me how", "", "button line"),
+              now: false,
+              top: "Updating",
+              big: update!.release.manifest.version,
+              text: `The new version is being installed. Your websites stay online.${update!.error ? " Last try: " + update!.error.message : ""}`,
+              action: "",
             }
-          : update?.state === "failed"
+          : newer
             ? {
-                now: false,
-                top: "Update did not work",
-                big: "Try again",
-                text: `Nothing is lost, your websites are fine. ${update.error?.message ?? ""}`,
-                action: check,
+                now: true,
+                top: "Update ready",
+                big: update!.release.manifest.version,
+                text: "A new version of Publisher. Your websites stay online while it installs.",
+                action: apply + whatsNew,
               }
-            : update?.state === "review"
+            : !clients.length
               ? {
-                  now: false,
-                  top: "Updates",
-                  big: input.version,
-                  text: "Up to date: this is the newest version.",
-                  // A repeat check finds the same version, so the time is what shows it ran.
-                  checked: update.created,
-                  action: check + opens("notes", "What is in it?"),
+                  now: true,
+                  top: "One thing to do",
+                  big: "Connect an app",
+                  text: "Your key works. Now tell Claude, ChatGPT or another AI app where your Publisher is.",
+                  action: opens("connect", "Show me how", "", "button line"),
                 }
-              : {
-                  now: false,
-                  top: "Updates",
-                  big: input.version,
-                  text: "This is your version of Publisher. Check now and then for a newer one.",
-                  action: check,
-                };
+              : update?.state === "failed"
+                ? {
+                    now: false,
+                    top: "Update did not work",
+                    big: "Try again",
+                    text: `Nothing is lost, your websites are fine. ${update.error?.message ?? ""}`,
+                    action: check,
+                  }
+                : update?.state === "review"
+                  ? {
+                      now: false,
+                      top: "Updates",
+                      big: input.version,
+                      text: "Up to date: this is the newest version.",
+                      // A repeat check finds the same version, so the time is what shows it ran.
+                      checked: update.created,
+                      action: check + opens("notes", "What is in it?"),
+                    }
+                  : {
+                      now: false,
+                      top: "Updates",
+                      big: input.version,
+                      text: "This is your version of Publisher. Check now and then for a newer one.",
+                      action: check,
+                    };
   const noticeTile = `<section class="tile span-3 notice ${notice.now ? "now" : ""}" aria-label="${e(notice.top)}"><div class="tile-head"><h2>${e(notice.top)}</h2><span class="index">05</span></div><div><strong>${e(notice.big)}</strong><p class="small">${e(notice.text)}${notice.checked === undefined ? "" : ` Last checked ${time(notice.checked)}.`}</p></div><div class="stack">${notice.action}</div></section>`;
 
   const dialogs = [
@@ -408,7 +433,7 @@ export function dashboard(input: {
     ),
     dialog(
       "key",
-      connected ? "Replace your publishing key" : "Add your publishing key",
+      keyAction + " your publishing key",
       keyDialog(input.account, csrf),
     ),
     dialog("password", "Change your password", passwordDialog(csrf)),

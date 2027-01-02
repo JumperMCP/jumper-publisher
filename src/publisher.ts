@@ -768,9 +768,6 @@ export class Publisher extends DurableObject<Env> {
     if (path === "/" && request.method === "GET") {
       const update = this.updates.current();
       const projects = this.projects.list("", 50),
-        health = this.store.get<{ state: string }>("credential-health") ?? {
-          state: "not_connected",
-        },
         operations = this.store
           .list<Operation>("operation:")
           .map(([, op]) => op)
@@ -824,7 +821,7 @@ export class Publisher extends DurableObject<Env> {
           helpEnabled: this.store.get<boolean>("help-enabled"),
           versions: (p) => this.projects.versions(p),
           operations,
-          connected: health.state === "connected",
+          key: this.credentials.status(),
           update,
           clients: await this.clients(),
           refused: this.store.get("refused-registration"),

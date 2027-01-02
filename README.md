@@ -260,6 +260,7 @@ Before enabling a client for users, verify pairing, consent, submission and owne
 - **Published but not loading yet:** Try again in a few minutes; the upload itself probably succeeded.
 - **Out of space:** You export and delete old sites. Live sites are never removed to make room.
 - **Publishing event claims token is missing:** Grab a "Worker Scripts" API token from Cloudflare (permission _edit_), add it in your Publisher settings (step 3).
+- **Publisher says the key is missing, but websites go online:** Versions before 0.1.34 can keep this alert after a single refusal by Cloudflare, and it can hide the update button. Save a new key once (step 3), then update.
 - Also see: [recovery and uninstall](docs/recovery.md).
 
 ---

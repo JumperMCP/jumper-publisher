@@ -89,7 +89,8 @@ export class Cloudflare implements DeploymentProvider {
       : [];
     const diagnostic = `${method} ${path.split("?")[0]} (HTTP ${response.status}${codes.length ? "; codes " + codes.join(", ") : ""}).`;
     if (response.status === 401 || response.status === 403) {
-      this.credentials.revoked();
+      // Asset uploads carry their own short-lived token, which says nothing about the key.
+      if (token === undefined) this.credentials.revoked();
       throw new Problem(
         "cloudflare_permission",
         "Cloudflare denied access. Check the publishing token's account and permissions. " +
@@ -121,6 +122,7 @@ export class Cloudflare implements DeploymentProvider {
       "Cloudflare rejected the request. " + diagnostic,
       503,
     );
+    if (token === undefined) this.credentials.accepted();
     return data.result;
   }
   private path(project: Project) {
