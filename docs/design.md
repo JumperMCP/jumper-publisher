@@ -5,7 +5,7 @@ The installer and the control panel share one design, in [src/style.ts](../src/s
 ## Rules
 
 - **One screen.** On a desktop window of 1280 × 640 or larger, every page shows everything at once, also with 20 websites. No scrolling, no tabs, no second page. Details open in a dialog. Phones scroll vertically.
-- **Red means: this is the one thing to do now.** The install button, a missing key, an app to connect, an update.
+- **Red means: this is the one thing to do now.** The install button, a missing or refused key, an app to connect, an update.
 - **Orange means: this is in your Cloudflare account.** The Cloudflare badge is used unaltered, as its [trademark rules](https://www.cloudflare.com/trademark/) require.
 - **Plain words.** Online and offline, not published and unpublished. Connection address, not MCP URL. The technical term appears once where people need to find it elsewhere. Errors keep their code for support.
 - **Light only.** A dark version can follow.

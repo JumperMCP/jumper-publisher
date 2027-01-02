@@ -6,6 +6,8 @@
 - **Checks before publishing.** Publisher looks for common slips, such as access keys, photos that reveal where they were taken, missing files, leftover fill-in text and forms that send replies nowhere. If it finds one, the change stays private until you fix or approve it. The checks can't catch everything.
 - **Invite someone to help.** Send someone a link under Manage and ask them to check a page. They can say it looks good, leave a note or suggest wording right on a preview of the page. Your AI app can read their reply to you. Nothing goes online until you publish it. Invitations stay off until you create the first one.
 - **Hand over a website.** Send a private copy of a website to someone else's Publisher, under Manage. They can try a first change before they sign up. You check the file list and a short code before anything is sent, and your own website stays online. Both sides need this version, and earlier versions of the website don't move along.
+- **No more false key alert.** After a single refusal by Cloudflare, the control panel kept saying the publishing key was missing, even though websites went online, and it hid the update button. The alert now clears as soon as Cloudflare accepts the key again, says "refused" when a key is stored, and leaves the update button in place.
+- **Readable "What’s new?" button.** Its text was white on white in the red update box.
 - **Security update.** Updated the Zod library, so oversized lists sent by an AI app are refused before they can use up memory.
 
 Existing connections, websites and settings stay in place. If your AI app keeps getting the old copy warning, refresh or reconnect Publisher in that app so it loads the updated tools. No migration, credential, or origin changes.

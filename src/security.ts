@@ -291,6 +291,7 @@ export interface Credential {
   client_id?: string;
   scopes: string[];
 }
+export type KeyStatus = "connected" | "refused" | "missing";
 export class Credentials {
   private inFlight?: Promise<string>;
   constructor(
@@ -364,5 +365,17 @@ export class Credentials {
   }
   revoked() {
     this.store.put("credential-health", { state: "reconnection_required" });
+  }
+  // One refusal can be temporary, so the next request Cloudflare accepts clears it.
+  accepted() {
+    if (this.status() === "refused")
+      this.store.put("credential-health", { state: "connected" });
+  }
+  status(): KeyStatus {
+    if (!this.store.get("credential")) return "missing";
+    return this.store.get<{ state: string }>("credential-health")?.state ===
+      "connected"
+      ? "connected"
+      : "refused";
   }
 }

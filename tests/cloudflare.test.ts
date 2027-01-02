@@ -144,3 +144,36 @@ test("Cloudflare failures expose endpoint, HTTP status and numeric codes without
     },
   );
 });
+
+test("a refused key is marked until Cloudflare accepts it again, and only for the key itself", async () => {
+  const store = new TestStore(),
+    projects = new Projects(store, "account"),
+    credentials = new Credentials(store, "11".repeat(32), async () => {
+      throw Error();
+    });
+  let status = 403;
+  const provider = new Cloudflare(
+    "account",
+    "installation",
+    credentials,
+    projects,
+    async () =>
+      Response.json({ success: status === 200, result: {} }, { status }),
+  );
+  const call = (token?: string) =>
+    provider.api("/workers/workers", "GET", undefined, token);
+  assert.equal(credentials.status(), "missing");
+  await credentials.save({ access_token: "token", scopes: [] });
+  assert.equal(credentials.status(), "connected");
+  await assert.rejects(call("upload-token"), /denied access/);
+  assert.equal(credentials.status(), "connected");
+  await assert.rejects(call(), /denied access/);
+  assert.equal(credentials.status(), "refused");
+  status = 500;
+  await assert.rejects(call(), /rejected/);
+  status = 200;
+  await call("upload-token");
+  assert.equal(credentials.status(), "refused");
+  await call();
+  assert.equal(credentials.status(), "connected");
+});

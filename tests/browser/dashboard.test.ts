@@ -37,7 +37,7 @@ function everyday(count: number): Input {
     account: "test-account",
     version: "0.1.10",
     csrf: "test-csrf",
-    connected: true,
+    key: "connected",
     projects: {
       projects: Array.from({ length: count }, (_, i) => ({
         id: `project-${i}`,
@@ -145,10 +145,12 @@ const screens: Record<string, () => Response> = {
   "/empty": () =>
     cockpit({
       ...everyday(0),
-      connected: false,
+      key: "missing",
       operations: [],
       clients: [],
     }),
+  "/refused": () =>
+    cockpit({ ...everyday(20), key: "refused", update: review("0.1.11") }),
   "/connect": () => cockpit({ ...everyday(3), clients: [] }),
   "/current": () => cockpit({ ...everyday(8), update: review("0.1.10") }),
   "/available": () => cockpit({ ...everyday(20), update: review("0.1.11") }),
@@ -372,6 +374,11 @@ test("dialogs open without a script and carry the owner's forms", async () => {
     assert.match(
       await current.innerText(),
       /Up to date: this is the newest version\. Last checked /,
+    );
+    await tab.goto(origin + "/refused");
+    assert.equal(await update(), 1, "a refused key does not block updates");
+    assert.ok(
+      await tab.getByText("Publishing key: refused by Cloudflare").isVisible(),
     );
     await tab.goto(origin + "/available");
     assert.equal(await update(), 1);

@@ -38,7 +38,7 @@ h2{font-size:21px;font-weight:700;line-height:1.16;letter-spacing:-.035em}
 .button.line:hover{background:#e5e5e5;color:#171717}
 .button.main{background:#c52b22;border-color:#c52b22;min-height:52px;padding:12px 24px;font-size:17px}
 .button.main:hover{background:#a3211a}
-.mini{min-height:32px;padding:4px 11px;border:1px solid #ccc;border-radius:5px;background:#fff;font-size:13px;font-weight:600;white-space:nowrap}
+.mini{min-height:32px;padding:4px 11px;border:1px solid #ccc;border-radius:5px;background:#fff;color:#171717;font-size:13px;font-weight:600;white-space:nowrap}
 .mini:hover{background:#e5e5e5}
 .field{width:100%;min-height:44px;border:1px solid #767676;border-radius:6px;padding:9px 12px;background:#fff}
 .field[readonly]{background:#f4f4f4;font-size:13px}
