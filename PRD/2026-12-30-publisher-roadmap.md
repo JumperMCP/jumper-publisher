@@ -174,6 +174,16 @@ The order below is provisional. Reuse the first five features’ mechanisms wher
 
 **Proof.** An owner can tell whether sharing the link increased activity and what the number measures.
 
+### 12 · Before and after for AI edits
+
+**“What did it change on my page?”** Remove the need to compare two versions of a page by eye or take the AI’s summary on trust.
+
+**Cloudflare plus an agent.** An agent can compare two files it has at hand. A fresh chat first needs the earlier version, and the summary comes from the same AI that made the edit. Worker version history does not show an owner which words changed.
+
+**Publisher.** Manage already lists the files each change edited, added or removed. Let the owner open an edited page there and read the changed wording before and after, as in the review of a helper’s suggestion. Compare the stored versions, so the answer does not depend on the chat. Show visible text first. Say plainly when only code, styling or pictures changed. Offer the same comparison for a private draft before it goes online. Keep **Undo** next to it.
+
+**Proof.** An owner asks for a new opening time and sees that the AI also reworded the address, without opening a file.
+
 ## Review after each release
 
 Watch a first-time owner and a returning owner complete the same task. Ask what they think will happen when the browser closes. Count steps they took only because they had to understand Publisher or Cloudflare. Those steps are the next design work.
