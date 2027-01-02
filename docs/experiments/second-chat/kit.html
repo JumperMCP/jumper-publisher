@@ -1,0 +1,80 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Publisher · Test files</title>
+<style>
+*{box-sizing:border-box}body{max-width:790px;margin:4vh auto;padding:0 20px;font:16px/1.45 Helvetica,Arial,sans-serif;color:#171717}
+h1{border-top:7px solid;padding-top:16px;font-size:42px;letter-spacing:-.055em;line-height:1}
+h2{border-top:1px solid;padding-top:18px;letter-spacing:-.04em}button,select,input{font:inherit;padding:9px;border:1px solid #aaa;border-radius:6px;max-width:100%}button{background:#171717;color:white;cursor:pointer}button:hover{background:#bc3026}label{display:block;margin:12px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f4f4;padding:12px;border-radius:7px}
+</style>
+<h1>Publisher / Test files</h1>
+<h2>01 &nbsp; Prepare one set</h2>
+<p>Download both files before closing this page. Use the same pair for all three workflows. A reload creates a new random control file. Keep the first ZIP for verification.</p>
+<button id=make>Download field-day.zip</button> <button id=photo>Download replacement.png</button>
+<h2>02 &nbsp; Compare an export</h2>
+<p>Extract the original and returned ZIPs into separate folders. Select the folder containing index.html each time. All comparisons run locally.</p>
+<label>Original folder <input type=file webkitdirectory multiple id=base></label>
+<label>Replacement PNG <input type=file accept="image/png" id=newpic></label>
+<label>Returned folder <input type=file webkitdirectory multiple id=actual></label>
+<label>Expected version <select id=stage><option>Original</option><option>Time changed</option><option>Photo changed / restored</option><option>Offline edit</option><option>Conflict · Oak</option><option>Conflict · Elm</option></select></label>
+<button id=check>Compare SHA-256</button>
+<pre id=output aria-live=polite>Waiting for files</pre>
+<script>
+const $=id=>document.getElementById(id), enc=s=>new TextEncoder().encode(s)
+function picture(color,x){
+ const c=document.createElement("canvas"),g=c.getContext("2d")
+ c.width=480;c.height=280;g.fillStyle=color;g.fillRect(0,0,480,280)
+ g.fillStyle="#ffdf66";g.beginPath();g.arc(x,105,64,0,2*Math.PI);g.fill()
+ g.fillStyle="#164439";g.beginPath();g.moveTo(0,265);g.lineTo(200,91);g.lineTo(480,254);g.lineTo(480,280);g.lineTo(0,280);g.fill()
+ return Uint8Array.from(atob(c.toDataURL().split(",")[1]),v=>v.charCodeAt(0))
+}
+const files={
+"index.html":enc('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Field Day</title><link rel="stylesheet" href="/style.css"><h1>Field Day</h1><p>Gates open at 9 am.</p><p>Meet at Birch.</p><img src="/images/hill.png" alt="Sun over the hill"><img src="/images/view.png" alt="Sky over the hill"><p><label>Teams <input type="number" min="0" value="3"></label> <output></output></p><a href="/map">Open map</a><script src="/teams.js"><\/script></html>'),
+"style.css":enc('body{font:20px Helvetica,sans-serif;max-width:680px;margin:7vh auto;padding:20px}h1{font-size:3em;letter-spacing:-.06em}img{width:48%;border-radius:7px}input{width:4em;font:inherit}'),
+"teams.js":enc('const teams=document.querySelector("input"),out=document.querySelector("output")\nfunction count(){out.value=Number(teams.value)*4+" seats"}\nteams.oninput=count\ncount()\n'),
+"images/hill.png":picture("#acceff",100),"images/view.png":picture("#ffa587",350),
+"control.bin":crypto.getRandomValues(new Uint8Array(319)),
+"_redirects":enc("/map /images/hill.png 302\n"),"_headers":enc("/images/*\n  X-Field-Day: hill\n")}
+const replacement=picture("#94dfd3",240)
+function save(name,data){
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+// ZIP, stored entries. Fixed DOS date and per-file CRC-32.
+function zip(){
+ let parts=[],dir=[],offset=0
+ const u=n=>[n&255,n>>>8&255],v=n=>[...u(n),...u(n>>>16)]
+ for(const [path,b] of Object.entries(files)){
+  let crc=-1
+  for(const byte of b){crc^=byte;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}
+  const p=enc(path),meta=[...u(20),...v(0),...u(0),...u(33),...v(~crc),...v(b.length),...v(b.length),...u(p.length),...u(0)]
+  const local=new Uint8Array([...v(0x04034b50),...meta,...p])
+  parts.push(local,b);dir.push(new Uint8Array([...v(0x02014b50),...u(20),...meta,...v(0),...u(0),...v(0),...v(offset),...p]))
+  offset+=local.length+b.length
+ }
+ return new Blob([...parts,...dir,new Uint8Array([...v(0x06054b50),...v(0),...u(dir.length),...u(dir.length),...v(new Blob(dir).size),...v(offset),...u(0)])])
+}
+$("make").onclick=()=>save("field-day.zip",zip())
+$("photo").onclick=()=>save("replacement.png",replacement)
+async function read(id){
+ const m=new Map()
+ for(const f of $(id).files)m.set(f.webkitRelativePath.split("/").slice(1).join("/"),new Uint8Array(await f.arrayBuffer()))
+ return m
+}
+async function hash(b){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("")}
+$("check").onclick=async()=>{
+ try{
+ const a=await read("base"),b=await read("actual"),s=$("stage").selectedIndex
+ if(!b.size||Object.keys(files).some(k=>!a.has(k))||a.size!==8)throw Error("Select the eight original files and a returned folder. Check for OS metadata.")
+ function change(k,x,y){let t=new TextDecoder().decode(a.get(k));if(t.split(x).length!==2)throw Error("Check original folder");a.set(k,enc(t.replace(x,y)))}
+ if(s)change("index.html","9 am","10 am")
+ if(s>=2){if(!$("newpic").files.length)throw Error("Select replacement.png");a.set("images/view.png",new Uint8Array(await $("newpic").files[0].arrayBuffer()))}
+ if(s===3)change("teams.js","*4","*5")
+ if(s>3)change("index.html","Birch",s===4?"Oak":"Elm")
+ let lines=[],bad=0
+ for(const k of new Set([...a.keys(),...b.keys()])){
+ const x=a.has(k)?await hash(a.get(k)):"missing",y=b.has(k)?await hash(b.get(k)):"missing"
+ if(x!==y)bad++
+ lines.push((x===y?"OK   ":"DIFF ")+k+"  "+y+(x===y?"":"\nexpected "+x))
+ }
+ $("output").textContent=(bad?bad+" differences":"All eight files match")+"\n"+lines.join("\n")
+ }catch(e){$("output").textContent=e.message}
+}
+</script></html>
