@@ -12,6 +12,7 @@ import {
   type Store,
 } from "./types";
 import { Projects } from "./projects";
+import { Access, checking } from "./audience";
 
 export interface DeploymentProvider {
   ensureOwned(project: Project): Promise<void>;
@@ -33,15 +34,27 @@ export interface DeploymentProvider {
   serving(project: Project, enabled: boolean): Promise<void>;
   remove(project: Project): Promise<void>;
   reachable(url: string, spa: boolean): Promise<boolean>;
+  /** Makes Cloudflare enforce who can open the website; does nothing for an ordinary public one. */
+  audience(project: Project): Promise<void>;
+  look(
+    project: Project,
+    urls: string[],
+  ): Promise<"closed" | "open" | "unknown">;
 }
 export class Cloudflare implements DeploymentProvider {
+  readonly access: Access;
   constructor(
     private account: string,
     private installation: string,
     private credentials: Credentials,
     private projects: Projects,
     private fetcher: typeof fetch = fetch,
-  ) {}
+  ) {
+    this.access = new Access(
+      (path, method, body) => this.api(path, method, body),
+      projects.store,
+    );
+  }
   async api<T>(
     path: string,
     method = "GET",
@@ -71,7 +84,11 @@ export class Cloudflare implements DeploymentProvider {
       },
     );
     let data:
-      | { success: boolean; result: T; errors?: { code?: unknown }[] }
+      | {
+          success: boolean;
+          result: T;
+          errors?: { code?: unknown; message?: unknown }[];
+        }
       | undefined;
     try {
       data = await response.json();
@@ -88,6 +105,26 @@ export class Cloudflare implements DeploymentProvider {
           .slice(0, 8)
       : [];
     const diagnostic = `${method} ${path.split("?")[0]} (HTTP ${response.status}${codes.length ? "; codes " + codes.join(", ") : ""}).`;
+    if (path.startsWith("/access/") && !(response.ok && data?.success)) {
+      // Most keys cannot manage sign-ins. That says nothing about publishing, so the key stays good.
+      requireThat(
+        !codes.includes(9999) &&
+          !data?.errors?.some?.((e) =>
+            String(e?.message).includes("not_enabled"),
+          ),
+        "access_disabled",
+        "Cloudflare’s sign-in (Zero Trust) is not turned on in this account yet. " +
+          diagnostic,
+        409,
+      );
+      requireThat(
+        response.status !== 401 && response.status !== 403,
+        "access_permission",
+        "The publishing key may not manage who can open a website. Add a key with that permission in your Publisher, under Manage. " +
+          diagnostic,
+        409,
+      );
+    }
     if (response.status === 401 || response.status === 403) {
       // Asset uploads carry their own short-lived token, which says nothing about the key.
       if (token === undefined) this.credentials.revoked();
@@ -340,6 +377,20 @@ export class Cloudflare implements DeploymentProvider {
       previews_enabled: false,
     });
   }
+  async audience(project: Project) {
+    if (!project.readers) return this.access.open(project.id);
+    await this.ensureOwned(project);
+    const { id } = this.projects.store.get<{ id: string }>(
+      "remote:" + project.id,
+    )!;
+    await this.access.protect(project, project.readers, id);
+  }
+  look(project: Project, urls: string[]) {
+    const fetcher = this.fetcher;
+    return this.access.look(project.id, urls, (url, init) =>
+      fetcher(url, init),
+    );
+  }
   async remove(project: Project) {
     const saved = this.projects.store.get<{ id: string }>(
       "remote:" + project.id,
@@ -386,16 +437,40 @@ export class Publications {
       (op.state === "published" && op.reachable !== false)
     )
       return;
+    if (op.state === "published" && !store.get("project:" + op.project)) {
+      // Deleted while its address was still being checked.
+      delete op.reachable;
+      store.put("operation:" + op.id, op);
+      return;
+    }
     const p = this.projects.project(op.project);
     try {
       if (op.kind !== "publish" && op.state !== "published") {
         this.projects.base(p, op.base);
         if (op.kind === "republish") {
           // Taking a website offline leaves its last version deployed.
+          await this.provider.audience(p);
           await this.provider.serving(p, true);
           p.live = p.head;
           store.put("project:" + p.id, p);
           op.reachable = false;
+          op.guard = !!p.readers;
+          op.attempts = 0;
+          delete op.error;
+        } else if (op.kind === "share") {
+          const { readers } = store.get<{ readers: string[] | null }>(
+            "readers:" + op.id,
+          )!;
+          const next = { ...p, readers: readers ?? undefined };
+          // Cloudflare first: until it agrees, Publisher keeps saying what was true before.
+          await this.provider.audience(next);
+          p.readers = next.readers;
+          store.put("project:" + p.id, p);
+          // An earlier check may have paused a website that is public from now on.
+          if (!p.readers) await this.provider.serving(p, true);
+          store.delete("readers:" + op.id);
+          op.reachable = false;
+          op.guard = !!p.readers;
           op.attempts = 0;
           delete op.error;
         } else if (op.kind === "unpublish") {
@@ -407,9 +482,16 @@ export class Publications {
         } else {
           if (p.owned || store.get("remote:" + p.id))
             await this.provider.remove(p);
+          try {
+            await this.provider.audience({ ...p, readers: undefined });
+          } catch (error) {
+            // The website is gone. A key without the permission must not block its deletion.
+            if (!(error instanceof Problem && error.status < 500)) throw error;
+          }
           store.transaction(() => {
             store.delete("project:" + p.id);
             store.delete("remote:" + p.id);
+            store.delete("access:" + p.id);
             for (const [key, r] of store.list<Revision>("revision:"))
               if (r.project === p.id) store.delete(key);
           });
@@ -439,6 +521,8 @@ export class Publications {
       if (op.state === "staged") {
         this.projects.base(p, op.base);
         await this.provider.ensureOwned(p);
+        // A private website gets its sign-in before any of its files reach Cloudflare.
+        await this.provider.audience(p);
         op.state = "uploading";
       } else if (op.state === "uploading") {
         this.projects.base(p, op.base);
@@ -493,14 +577,22 @@ export class Publications {
           store.put("project:" + p.id, p);
           op.state = "published";
           store.delete("asset-upload:" + op.id);
-          if (!offline) op.reachable = false;
+          if (!offline) {
+            op.reachable = false;
+            op.guard = !!p.readers;
+          }
           delete op.error;
           op.attempts = 0;
           store.put("operation:" + op.id, op);
         });
         this.projects.collect();
         return;
+      } else if (p.readers) {
+        await this.guard(op, p, revision);
+        store.put("operation:" + op.id, op);
+        return;
       } else {
+        delete op.guard;
         op.reachable = await this.provider.reachable(
           this.projects.url(p),
           revision.settings.not_found_handling === "single-page-application",
@@ -529,6 +621,12 @@ export class Publications {
         (op.attempts >= 5 || (error instanceof Problem && error.status < 500))
       )
         op.state = "failed";
+      if (op.kind === "share" && op.state === "failed") {
+        store.delete("readers:" + op.id);
+        op.error.message += p.readers
+          ? " Who can open the website may not have changed."
+          : " The website is still open to everyone.";
+      }
       if (
         op.kind === "unpublish" &&
         op.state === "failed" &&
@@ -541,15 +639,72 @@ export class Publications {
       store.put("operation:" + op.id, op);
     }
   }
+  // Looks at a private website like a stranger would. Anything but a sign-in takes it offline.
+  private async guard(op: Operation, p: Project, revision: Revision) {
+    const store = this.projects.store;
+    if (!p.live) {
+      // Taken offline in the meantime, so there is nothing left to check.
+      delete op.reachable;
+      delete op.error;
+      return;
+    }
+    op.guard = true;
+    if (op.attempts >= 9) {
+      // Retried until Cloudflare confirms it, so a private website never stays open.
+      await this.provider.serving(p, false);
+      p.live = null;
+      delete p.expires_at;
+      delete p.expiration_retry;
+      store.put("project:" + p.id, p);
+      op.state = "failed";
+      op.error = {
+        code: "not_private",
+        message:
+          "Publisher could not confirm that strangers are kept out, so it took the website offline. Your files are safe. Put it back online to try again.",
+      };
+      return;
+    }
+    if (op.paused) {
+      await this.provider.audience(p);
+      await this.provider.serving(p, true);
+      delete op.paused;
+      // Stored first: an interruption from here on must still end in a check.
+      store.put("operation:" + op.id, op);
+    }
+    const url = this.projects.url(p);
+    // A file next to the page too, because links to single files must not work either.
+    const file = Object.keys(revision.files).find(
+      (path) => !path.endsWith(".html") && !path.startsWith("_"),
+    );
+    const seen = await this.provider.look(p, [
+      url + "/",
+      ...(file
+        ? [url + "/" + file.split("/").map(encodeURIComponent).join("/")]
+        : []),
+    ]);
+    if (seen === "closed") {
+      op.reachable = true;
+      delete op.error;
+      return;
+    }
+    if (seen === "open") {
+      await this.provider.serving(p, false);
+      op.paused = true;
+    }
+    op.attempts++;
+    op.error = {
+      code: "awaiting_sign_in",
+      message:
+        "Cloudflare is still setting up the sign-in. Publisher checks again shortly.",
+    };
+  }
   pending() {
     return this.projects.store
       .list<Operation>("operation:")
       .map(([, op]) => op)
       .filter(
         (op) =>
-          op.state !== "failed" &&
-          (op.state !== "published" ||
-            (op.reachable === false && op.attempts < 5)),
+          op.state !== "failed" && (op.state !== "published" || checking(op)),
       );
   }
   nextDelay() {

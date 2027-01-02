@@ -23,6 +23,17 @@ The local Worker test reproduces HTTP 400 on 0.1.27 using a synthetic connector 
 
 **Pending live check.** After updating the independent installation, follow the [Gemini web steps](../README.md#gemini-web). Confirm that Gemini lists projects and Publisher shows the connection as used. If setup stops, record the installed version, time, failing step, visible error and whether **Last refused sign-in** matches the attempt. Keep authorization URLs, codes, tokens and passwords private.
 
+## Private websites · pending
+
+Automated tests cover this against a stand-in for Cloudflare. It has not run on a real account yet. Before relying on it, check on a live account:
+
+1. With the old key, **Make it private** shows both setup steps and changes nothing.
+2. After Zero Trust and the new key, the website says “is private now”.
+3. In a private window, the page and the direct address of a picture both lead to Cloudflare's sign-in.
+4. An invited address receives a code and gets in. Another address gets no code.
+5. After removing the invited address, its open browser has to sign in again and can't.
+6. **Let everyone open it** makes the page public again.
+
 ## Experiment 1: Cloudflare ownership
 
 Use the operator's account first for iteration. Then use a separate free account that is not a member of the operator's account. Record account plan, public-client method, public visibility, required/granted scopes, initial subdomain state, installation steps, resource IDs and ownership tags, successful setup, grant metadata without bearer values, and token fallback if needed.

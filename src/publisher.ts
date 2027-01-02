@@ -17,6 +17,7 @@ import {
   ownerLogin,
   ownerSetup,
   setupHelp,
+  sharingSetup,
 } from "./owner-ui";
 import { Updates } from "./updates";
 import { refreshCloudflare } from "./cloudflare-oauth";
@@ -24,6 +25,7 @@ import { DurableObject } from "cloudflare:workers";
 import { exportStream } from "./export";
 import { SqlStore } from "./store";
 import { Projects } from "./projects";
+import { readerList } from "./audience";
 import { Cloudflare, Publications } from "./cloudflare";
 import {
   Credentials,
@@ -270,6 +272,77 @@ export class Publisher extends DurableObject<Env> {
     );
     await this.credentials.save({ access_token: token, scopes: [] });
   }
+  private async share(
+    id: string,
+    base: string | null,
+    expected: string[] | null,
+    readers: string[] | null,
+  ) {
+    // Before anything changes, so a website is never taken private halfway.
+    if (readers) await this.cloudflare.access.ready();
+    return this.projects.setReaders(id, base, expected, readers);
+  }
+  private async sharing(body: URLSearchParams, csrf: string) {
+    const open = body.get("audience") === "public",
+      field = (name: string) => body.get(name) ?? "",
+      project = field("project"),
+      base = field("base"),
+      expected = field("expected");
+    const readers = open ? null : readerList(field("readers"));
+    const setup = (key: boolean, error?: string) => {
+      const { main, aside } = sharingSetup({
+        account: this.env.ACCOUNT_ID,
+        csrf,
+        key,
+        project,
+        base,
+        expected,
+        readers: readers!.join("\n"),
+        error,
+      });
+      return page(
+        key ? "Two things to set up first." : "One thing to set up first.",
+        main,
+        { aside, status: 409 },
+      );
+    };
+    const token = field("token").trim();
+    if (token)
+      try {
+        await this.saveKey(token);
+      } catch (error) {
+        if (!(error instanceof Problem)) throw error;
+        return setup(true, error.message);
+      }
+    try {
+      await this.share(
+        project,
+        base || null,
+        expected ? expected.split(",") : null,
+        readers,
+      );
+    } catch (error) {
+      if (readers && error instanceof Problem) {
+        if (error.code === "access_disabled")
+          return setup(
+            false,
+            field("again")
+              ? "Cloudflare says Zero Trust is not turned on yet. If you just did it, wait a minute and try again."
+              : undefined,
+          );
+        if (error.code === "access_permission")
+          return setup(
+            true,
+            token
+              ? "This key may still not manage sign-ins. Use the form below, which has all three permissions filled in."
+              : undefined,
+          );
+      }
+      throw error;
+    }
+    await this.schedule();
+    return this.redirect("/");
+  }
   private async exportLink(id: string, revisionId?: string) {
     const p = this.projects.project(id),
       revision = this.projects.revision(revisionId ?? p.head ?? "", p.id),
@@ -401,6 +474,7 @@ export class Publisher extends DurableObject<Env> {
         projects: this.projects,
         env: this.env,
         schedule: () => this.schedule(),
+        share: (...args) => this.share(...args),
         exportLink: (id, r) => this.exportLink(id, r),
         uploads: this.uploads,
       });
@@ -726,6 +800,7 @@ export class Publisher extends DurableObject<Env> {
         await this.schedule();
         return this.redirect("/");
       }
+      if (path === "/sharing") return this.sharing(body, session.csrf);
       if (path === "/undo") {
         const p = this.projects.project(body.get("project") ?? "");
         requireThat(

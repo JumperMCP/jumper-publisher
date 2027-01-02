@@ -41,6 +41,7 @@ h2{font-size:21px;font-weight:700;line-height:1.16;letter-spacing:-.035em}
 .mini{min-height:32px;padding:4px 11px;border:1px solid #ccc;border-radius:5px;background:#fff;color:#171717;font-size:13px;font-weight:600;white-space:nowrap}
 .mini:hover{background:#e5e5e5}
 .field{width:100%;min-height:44px;border:1px solid #767676;border-radius:6px;padding:9px 12px;background:#fff}
+textarea.field{display:block;resize:vertical;font:inherit}
 .field[readonly]{background:#f4f4f4;font-size:13px}
 label{font-weight:600}
 .inline{display:flex;gap:8px}

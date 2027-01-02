@@ -1,3 +1,13 @@
+# 0.1.35 — Choose who can open a website
+
+- **Private websites.** Under Manage, **Who can open this?** limits a website to people you name. They enter their email address and a code that Cloudflare sends them, and need no account. Everyone else stays out, also from single pictures and files. You can also ask your AI app to do it.
+- **Publisher checks it for you.** After each change it opens the website like a stranger would. If it gets in, it takes the website offline until the sign-in works.
+- **A one-time setup.** Private websites need Cloudflare's free Zero Trust and a new publishing key with two more permissions. Publisher shows you both steps when you first make a website private. If all your websites stay public, you don't need to do anything.
+- **Removing someone takes effect right away.** Everybody on that website then signs in again, and the removed person can't. Otherwise a sign-in lasts 24 hours.
+- **You stay in control.** AI apps can change the list of people, but only you can open a private website to everyone again.
+
+Existing connections, websites and settings stay in place. Refresh or reconnect Publisher in your AI app so it loads the new tool. No migration, credential, or origin changes.
+
 # 0.1.34 — See what changed, and protection from old copies
 
 - **Versions.** Manage now shows which version each change started from, which files were edited, added or removed, and when.

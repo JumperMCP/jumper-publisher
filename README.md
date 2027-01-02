@@ -83,9 +83,32 @@ Ask your AI, *“Take the party invitation offline on January 3 at 8 pm New York
 
 Sites stay online by default. Edits and undo keep the deadline. Publisher uses its existing background alarm to turn off the managed workers.dev address, even after the chat closes. It keeps your files and history. **Put back online** gives the site a fresh start without the previous deadline.
 
-Allow time for Cloudflare to apply the change. Publisher retries failures and shows overdue takedowns in the Cockpit. Check any custom domains or routes you configured separately. Use access controls for sensitive material.
+Allow time for Cloudflare to apply the change. Publisher retries failures and shows overdue takedowns in the Cockpit. Check any custom domains or routes you configured separately. To limit who can open a site, see below.
 
 For agents, call `get_project` after publication and then `set_expiration` with the project ID, current head as `base_revision`, current `expires_at` as `expected` (null if absent), and a future ISO timestamp including a UTC offset as `at`. Set `at` to null to cancel. Reread after a conflict.
+
+### Choose who can open a site
+
+Sites are public unless you say otherwise. To share one with family, a client or a club, open **Manage → Who can open this?**, enter their email addresses and choose **Make it private**. Add yourself too. Or ask your AI, *“Only robin@example.org and I should be able to open the family photos.”*
+
+Your visitors enter their email address on a Cloudflare page and type in the code they receive. They need no account. Everyone else stays out of the whole site, including single pictures and files.
+
+**Set it up once.** The first time, Publisher shows you what is missing:
+
+1. Turn on Zero Trust in your Cloudflare account. That is Cloudflare’s name for the sign-in. Pick a team name and the Free plan. Cloudflare asks for a payment method, but the Free plan costs nothing. It covers 50 people across your account.
+2. Make a new publishing key. Besides **Workers Scripts**, it needs **Access: Apps and Policies** and **Access: Organizations, Identity Providers, and Groups** (all **Edit**). Publisher opens the form already filled in. If all your sites are public, your current key is enough.
+
+**What to expect**
+
+- A sign-in lasts 24 hours. When you remove someone, everybody on that site has to sign in again, and the removed person can’t. Anything they saved earlier stays with them.
+- After a change, Publisher opens the site like a stranger would. If it gets in, it takes the site offline and tries again. If it can’t confirm that strangers are kept out, the site stays offline and the Cockpit tells you.
+- A new site can be private from the start: ask your AI to make it private before it publishes.
+- Only you can open a private site to everyone again, in the Cockpit. AI apps can change the list, but not remove it.
+- A private site can’t be handed over. Someone you invite to help still sees the page you choose for them.
+- Publisher never changes a sign-in you set up yourself in Cloudflare for the same site.
+- Publisher adds “code by email” to your account’s sign-in methods. Other Cloudflare Access applications that accept every method will offer it too.
+
+For agents: call `get_project`, then `set_readers` with the project ID, current head as `base_revision` (null before the first publication), current `readers` as `expected` (null if absent) and the complete new list as `readers`. The site is private once `get_operation` reports `published` and `reachable`.
 
 --- 
 
@@ -250,7 +273,7 @@ Before enabling a client for users, verify pairing, consent, submission and owne
 - Publisher shares your Cloudflare account's space and compute allowance with your other stuff that runs there.
 - Your sites and their traffic never pass through Jumper MCP. Jumper MCP only provides the installer. 
 - Existing sites keep working even if the installer goes down.
-- Everything you publish is public.
+- Everything you publish is public, unless you [choose who can open it](#choose-who-can-open-a-site). The email addresses on that list stay in your Publisher and your Cloudflare account. AI apps you connected can read them.
 - Your `workers.dev` address may include part of your name or email. This is controlled in your Cloudflare.
 - Cloudflare's acceptable-use rules will apply to your site names, account verification, content etc.
 
@@ -341,6 +364,7 @@ Report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 - **Two separate authorizations.** Cloudflare authorization lets the Publisher deploy; Publisher OAuth lets ChatGPT reach projects. The [installer](src/installer/worker.ts) uses public-client PKCE S256, checks required scopes before provisioning, and erases its temporary credential when the installation completes or after one hour. Publishing then uses an account-scoped API token the owner enters on their own Publisher. The installer does not ask for token-creation rights unless `AUTOMATIC_KEY` is on; it is off until verified ([operator runbook](docs/operator-setup.md)).
 - **Owner access** ([security.ts](src/security.ts)): single-use setup token, salted PBKDF2, throttling, expiring `__Host-` cookies, exact-origin and CSRF checks on writes (sibling sites are same-site). Credentials are AES-GCM encrypted with a key in Worker secrets; refreshes are serialized, replacements stored before use, and an interrupted rotation asks you to reconnect. Recovery invalidates sessions and MCP grants. Encryption at rest won't help against malicious Publisher code or a compromised account.
 - **AI client access** ([oauth-policy.ts](src/oauth-policy.ts)). Hosted clients can register with or without a client secret. Publisher checks [Google's six relay routes](https://developers.google.com/connected-apps/mcp/oauth) for a single Gemini custom connector ID. Other hosted callbacks use exact built-in or configured URLs. Local sign-in is opt-in and requires a public client. Consent shows the self-reported name and actual callback. Publisher enforces registered redirect URIs, PKCE S256, token audience, scopes and the owner epoch. CIMD is off.
+- **Private sites** ([audience.ts](src/audience.ts)). One Cloudflare Access application per site covers its Worker, including assets, and allows only the listed addresses through a one-time code. It is created and read back before any file is uploaded or the address is turned on. Publisher then requests the page and one other file without a sign-in; anything but a redirect to the account's own Access domain fails the check and turns the address off. While Cloudflare is still applying a new sign-in, such a check can find the site open for a few seconds. Removing an address revokes that application's sessions. `list_projects` and the activity log leave the addresses out.
 - **Files** ([files.ts](src/files.ts)): operator-approved HTTPS hosts only (the list starts empty), redirects revalidated, deadlines and streaming byte limits. ZIPs: bounded expansion; traversal, symlinks, encryption, duplicate paths and build inputs rejected. Missing or expired references return an attach/export instruction, and binary assets leave via ZIP export rather than oversized tool output. Retrieved text is untrusted; MCP annotations guide the model but are no prompt-injection defense. Provider errors are sanitized; credentials and signed URLs are never logged.
 
 ## Data integrity

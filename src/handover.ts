@@ -146,6 +146,11 @@ export class Handovers {
       "restricted",
       "Review the scheduled end date before handing this site over.",
     );
+    requireThat(
+      !p.readers,
+      "restricted",
+      "Only people on a list can open this website. Its copy would not keep that list, so let everyone open it before handing it over.",
+    );
     const r = this.projects.revision(base, p.id);
     const m: Manifest = {
       name: p.name,

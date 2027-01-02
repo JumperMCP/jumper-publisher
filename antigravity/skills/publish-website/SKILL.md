@@ -5,7 +5,7 @@ description: Publish, change, undo or unpublish a static website through the use
 
 # Publish a website with Jumper Publisher
 
-The user's Publisher runs in their own Cloudflare account. Its tools (`list_projects`, `get_project`, `read_files`, `search_files`, `stage_project`, `edit_file`, `create_upload`, `publish_project`, `get_operation`, `restore_revision`, `export_project`, `unpublish_project`) come from the Jumper Publisher MCP server. Everything published is public on the internet.
+The user's Publisher runs in their own Cloudflare account. Its tools (`list_projects`, `get_project`, `read_files`, `search_files`, `stage_project`, `edit_file`, `create_upload`, `publish_project`, `get_operation`, `restore_revision`, `export_project`, `unpublish_project`, `set_readers`) come from the Jumper Publisher MCP server. Everything published is public on the internet, unless `set_readers` limits it to named people.
 
 ## New site
 
@@ -41,6 +41,7 @@ Run `curl` in the user's terminal; they may need to approve the command. If the 
 - Undo: `restore_revision` republishes an earlier version (the previous one by default) at the same address.
 - Export: `export_project` returns a download link that works for 5 minutes. Pass it to the user right away.
 - Unpublish: `unpublish_project` takes the site offline and keeps its files and history for later.
+- Private: `set_readers` limits a site to people who sign in with a code sent to their email address. Use only addresses the user gave. For a new site that must not be public, stage it, call `set_readers`, then publish. If it reports `access_permission` or `access_disabled`, nothing changed: ask the user to open **Manage → Who can open this?** in their Publisher, which explains the one-time setup. If the tool is missing, the Publisher needs an update; do not publish private material as a workaround. Only the user can make a private site public again, in the same place.
 - Deleting a project, updating Publisher and changing its password happen only in the user's Publisher control panel (the MCP URL without `/mcp`). Point the user there.
 
 ## Never

@@ -16,6 +16,7 @@ The installer and the control panel share one design, in [src/style.ts](../src/s
 - **Undo** publishes the version before the current one as a new version, so undoing twice returns to where you were.
 - **Versions.** Manage shows the current version, the version it started from and the files that changed. Earlier versions are folded below it. The last 20 are kept.
 - **Take offline** and **Put back online** switch the website's public address off and on. Neither creates a version.
+- **Who can open this?** sits folded in Manage like the schedule. A private website says so in the list. What is missing at Cloudflare appears on a page of its own, which keeps the list of people.
 - The picture in the installer is `publisher-dandelion.webp`, made from `marketing/publisher-dandelion.svg`. It has no text and shows a neighborhood, not a planet.
 - Website addresses in the control panel are classic link blue.
 - The logo is a website with a dandelion in it. `assets/logo/` holds it in color, for dark backgrounds, in black, in white and as an app icon. `publisher-mark.webp` is the color version at 128 pixels.

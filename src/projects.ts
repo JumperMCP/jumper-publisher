@@ -576,6 +576,7 @@ export class Projects {
     return {
       ...op,
       url: this.url(p),
+      who_can_open: p.readers ? "only people on its list" : "everyone",
       changes: this.store.get<Revision>("revision:" + op.revision)?.changes,
       undo_hint:
         p.history.length > 1
@@ -772,11 +773,48 @@ export class Projects {
     }
     return next;
   }
+  // Null makes it public. An offline or unpublished website only remembers the list, and
+  // Cloudflare enforces it before the website goes online.
+  setReaders(
+    id: string,
+    base: string | null,
+    expected: string[] | null,
+    readers: string[] | null,
+  ) {
+    const p = this.project(id);
+    this.base(p, base);
+    requireThat(
+      !this.active(p.id),
+      "busy",
+      "Another operation is running.",
+      409,
+    );
+    requireThat(
+      canonical(p.readers ?? null) === canonical(expected),
+      "conflict",
+      "The list of people changed. Check the current list and try again.",
+      409,
+    );
+    const changed = canonical(expected) !== canonical(readers);
+    let operation: string | undefined;
+    if (changed && p.live) {
+      const op = this.request(id, base, "share");
+      op.audience = !readers ? "public" : p.readers ? "people" : "private";
+      this.store.put("operation:" + op.id, op);
+      this.store.put("readers:" + op.id, { readers });
+      operation = op.id;
+    } else if (changed) {
+      if (readers) p.readers = readers;
+      else delete p.readers;
+      this.store.put("project:" + p.id, p);
+    }
+    return { project: p.id, url: this.url(p), readers, operation };
+  }
   // Queues a change to a published website that creates no new version.
   request(
     id: string,
     base: string | null,
-    kind: "unpublish" | "republish" | "delete",
+    kind: "unpublish" | "republish" | "delete" | "share",
     confirmation?: string,
   ) {
     const p = this.project(id);

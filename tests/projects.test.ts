@@ -4,6 +4,7 @@ import { Projects } from "../src/projects";
 import { Publications, type DeploymentProvider } from "../src/cloudflare";
 import {
   LIMITS,
+  Problem,
   type Project,
   type Revision,
   type Operation,
@@ -17,9 +18,22 @@ class Provider implements DeploymentProvider {
   failUpload = false;
   reachableNow = true;
   serves = false;
+  seen: "closed" | "open" | "unknown" = "closed";
+  enforced: (string[] | undefined)[] = [];
+  steps: string[] = [];
+  audienceError?: Error;
+  async audience(p: Project) {
+    if (this.audienceError) throw this.audienceError;
+    this.enforced.push(p.readers);
+    this.steps.push("audience");
+  }
+  async look() {
+    return this.seen;
+  }
   async ensureOwned(_p: Project) {}
   async upload(_p: Project, _r: Revision) {
     this.uploads++;
+    this.steps.push("upload");
     if (this.failUpload) throw Error("upload");
     return crypto.randomUUID();
   }
@@ -37,6 +51,7 @@ class Provider implements DeploymentProvider {
   }
   async serving(_p: Project, enabled: boolean) {
     this.serves = enabled;
+    this.steps.push(enabled ? "online" : "offline");
   }
   async remove() {
     this.serves = false;
@@ -672,4 +687,139 @@ test("a deadline during activation keeps both confirmed and uncertain edits offl
     assert.equal(p.head, lost ? edit.id : r.id);
     assert.equal(p.expires_at, undefined);
   }
+});
+
+const list = ["a@example.org", "b@example.org"];
+async function online(f: ReturnType<typeof fixture>, readers?: string[]) {
+  const r = await f.projects.stage({
+    name: "private",
+    base_revision: null,
+    files: { "index.html": "secret", "photo.txt": "secret too" },
+  });
+  if (readers) f.projects.setReaders(r.project, null, null, readers);
+  const op = await publish(f, r);
+  const id = r.project;
+  return {
+    id,
+    op: f.store.get<Operation>("operation:" + op.id)!,
+    project: () => f.projects.project(id),
+    share: (expected: string[] | null, readers: string[] | null) =>
+      f.projects.setReaders(id, r.id, expected, readers).operation!,
+    read: (op: string) => f.store.get<Operation>("operation:" + op)!,
+  };
+}
+test("a new private website gets its sign-in before its files leave the Publisher", async () => {
+  const f = fixture(),
+    site = await online(f, list);
+  assert.deepEqual(f.provider.enforced, [list]);
+  assert.ok(
+    f.provider.steps.indexOf("audience") < f.provider.steps.indexOf("upload"),
+  );
+  await f.publications.step(site.op.id);
+  assert.equal(site.read(site.op.id).reachable, true);
+  assert.equal(f.publications.pending().length, 0);
+});
+test("a private website that strangers can open goes offline until the sign-in works", async () => {
+  const f = fixture();
+  f.provider.seen = "open";
+  const site = await online(f, list);
+  await f.publications.step(site.op.id);
+  assert.equal(f.provider.serves, false);
+  assert.equal(f.publications.pending().length, 1);
+  f.provider.seen = "closed";
+  await f.publications.step(site.op.id);
+  assert.equal(f.provider.serves, true);
+  assert.equal(site.read(site.op.id).reachable, true);
+  assert.equal(site.read(site.op.id).error, undefined);
+});
+test("a private website that is never confirmed ends offline and says so", async () => {
+  for (const seen of ["open", "unknown"] as const) {
+    const f = fixture();
+    f.provider.seen = seen;
+    const site = await online(f, list);
+    for (let i = 0; i < 12 && f.publications.pending().length; i++)
+      await f.publications.step(site.op.id);
+    assert.equal(site.read(site.op.id).error?.code, "not_private");
+    assert.equal(site.project().live, null);
+    assert.equal(f.provider.serves, false);
+    assert.deepEqual(site.project().readers, list);
+  }
+});
+test("a public website becomes private, changes its list and opens again", async () => {
+  const f = fixture(),
+    site = await online(f);
+  await f.publications.step(site.op.id);
+  const first = site.share(null, list);
+  assert.equal(
+    site.project().readers,
+    undefined,
+    "not before Cloudflare agrees",
+  );
+  assert.throws(() => site.share(null, list), /running/);
+  await f.publications.step(first);
+  assert.deepEqual(site.project().readers, list);
+  await f.publications.step(first);
+  assert.equal(site.read(first).reachable, true);
+  assert.doesNotMatch(JSON.stringify(site.read(first)), /example\.org/);
+  assert.equal(f.store.get("readers:" + first), undefined);
+
+  assert.throws(() => site.share(null, ["a@example.org"]), /changed/);
+  assert.equal(
+    f.projects.setReaders(site.id, site.project().head, list, list).operation,
+    undefined,
+  );
+  const second = site.share(list, ["a@example.org"]);
+  await f.publications.step(second);
+  assert.deepEqual(f.provider.enforced.at(-1), ["a@example.org"]);
+
+  const third = site.share(["a@example.org"], null);
+  await f.publications.step(third);
+  assert.equal(site.project().readers, undefined);
+  assert.equal(f.provider.enforced.at(-1), undefined);
+  assert.equal(f.provider.serves, true);
+});
+test("when Cloudflare refuses, the website stays public and the owner is told", async () => {
+  const f = fixture(),
+    site = await online(f);
+  await f.publications.step(site.op.id);
+  f.provider.audienceError = new Problem("access_permission", "No.", 409);
+  const op = site.share(null, list);
+  await f.publications.step(op);
+  assert.equal(site.read(op).state, "failed");
+  assert.match(site.read(op).error!.message, /still open to everyone/);
+  assert.equal(site.project().readers, undefined);
+  assert.equal(f.store.get("readers:" + op), undefined);
+  const gone = f.projects.request(
+    site.id,
+    site.project().head,
+    "delete",
+    site.id,
+  );
+  await f.publications.step(gone.id);
+  assert.equal(f.store.get("project:" + site.id), undefined);
+});
+test("an offline website remembers its list and enforces it before it returns", async () => {
+  const f = fixture(),
+    site = await online(f);
+  await f.publications.step(site.op.id);
+  const head = site.project().head;
+  await f.publications.step(f.projects.request(site.id, head, "unpublish").id);
+  assert.equal(site.share(null, list), undefined);
+  assert.deepEqual(site.project().readers, list);
+  f.provider.steps = [];
+  await f.publications.step(f.projects.request(site.id, head, "republish").id);
+  assert.deepEqual(f.provider.steps, ["audience", "online"]);
+  assert.deepEqual(f.provider.enforced.at(-1), list);
+});
+
+test("a key that loses its permission cannot keep a private website in limbo", async () => {
+  const f = fixture();
+  f.provider.seen = "open";
+  const site = await online(f, list);
+  await f.publications.step(site.op.id);
+  f.provider.audienceError = new Problem("access_permission", "No.", 409);
+  for (let i = 0; i < 12 && f.publications.pending().length; i++)
+    await f.publications.step(site.op.id);
+  assert.equal(site.read(site.op.id).error?.code, "not_private");
+  assert.equal(f.provider.serves, false);
 });

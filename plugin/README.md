@@ -26,15 +26,16 @@ The skill uses these tools of your Publisher. Nothing goes public until `publish
 | `publish_project` | Publishes a draft, making its files public | Changes what is public |
 | `restore_revision` | Republishes an earlier version at the same address | Changes what is public |
 | `unpublish_project` | Takes a site offline and keeps its files and history | Changes what is public |
+| `set_readers` | Limits a site to people you name, who sign in with a code sent by email | Changes who can open it |
 
-Deleting a site, updating your Publisher and changing its password are done only in your Publisher's control panel, not by Claude.
+Deleting a site, opening a private site to everyone, updating your Publisher and changing its password are done only in your Publisher's control panel, not by Claude.
 
 ## What it sends, and where
 
 - **To your Publisher only:** the website files and edits you ask Claude to publish, and requests to list, read, search, restore, export or unpublish your sites. Your Publisher then calls the Cloudflare API on your own account.
 - **Upload links:** for images, ZIPs and large files, your Publisher returns a one-time upload link on its own address. Claude sends the file there from your shell or code sandbox, so the file never passes through the chat.
 - The plugin has no hooks, runs no local programs, and sends nothing to Jumper MCP, Anthropic or anyone else. Jumper MCP never sees your sites, files, password or API token.
-- Everything you publish is public on the internet.
+- Everything you publish is public on the internet, unless you limit a site to people you name. Their email addresses go to your Publisher, which passes them to Cloudflare in your own account.
 
 ## Limits
 
